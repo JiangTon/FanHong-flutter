@@ -1,0 +1,37 @@
+name: fanqie_story
+description: "番茄故事 · 阅读、离线下载与导出（跨平台桌面客户端）"
+publish_to: "none"
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.9.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+
+  # 状态管理：ChangeNotifier + Provider，模块可单独抽出复用
+  provider: ^6.1.2
+
+  # 密码学：MD5 / SHA512（crypto）+ AES-CBC（pointycastle）
+  crypto: ^3.0.6
+  pointycastle: ^3.9.1
+
+  # 桌面能力
+  path_provider: ^2.1.5
+  file_selector: ^1.0.3
+  url_launcher: ^6.3.1
+  window_manager: ^0.4.3
+
+  # 导出 / 导入 EPUB
+  archive: ^3.6.1
+  xml: ^6.5.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true

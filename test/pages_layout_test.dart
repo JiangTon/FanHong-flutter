@@ -1,0 +1,98 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:fanqie_story/core/storage/paths.dart';
+import 'package:fanqie_story/data/repositories/bookshelf_repository.dart';
+import 'package:fanqie_story/data/repositories/offline_repository.dart';
+import 'package:fanqie_story/data/repositories/settings_repository.dart';
+import 'package:fanqie_story/features/discover/discover_page.dart';
+import 'package:fanqie_story/features/drama/drama_page.dart';
+import 'package:fanqie_story/features/search/search_page.dart';
+import 'package:fanqie_story/ui/theme/app_theme.dart';
+import 'package:fanqie_story/ui/theme/tokens.dart';
+
+Widget wrap(Widget child) {
+  return MultiProvider(
+    providers: [
+      ChangeNotifierProvider<SettingsRepository>.value(value: SettingsRepository.instance),
+      ChangeNotifierProvider<BookshelfRepository>.value(value: BookshelfRepository.instance),
+      ChangeNotifierProvider<OfflineRepository>.value(value: OfflineRepository.instance),
+    ],
+    child: MaterialApp(
+      theme: buildTheme(AppColors.light),
+      home: Scaffold(body: Padding(padding: const EdgeInsets.all(24), child: child)),
+    ),
+  );
+}
+
+void main() {
+  setUpAll(() async {
+    final dir = await Directory.systemTemp.createTemp('fanqie_layout_');
+    await AppPaths.forTesting(dir);
+    await SettingsRepository.instance.load();
+  });
+
+  for (final size in [const Size(1200, 800), const Size(900, 620)]) {
+    testWidgets('发现页在 ${size.width.toInt()}x${size.height.toInt()} 不溢出', (tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(wrap(const DiscoverPage()));
+      await tester.pump(const Duration(milliseconds: 300));
+
+      // 一级榜单 + 二级分类都应在
+      expect(find.text('推荐榜'), findsOneWidget);
+      expect(find.text('完本榜'), findsOneWidget);
+      expect(find.text('巅峰榜'), findsOneWidget);
+      expect(find.text('新书榜'), findsOneWidget);
+      expect(find.text('分类'), findsOneWidget);
+      expect(find.text('全部'), findsOneWidget);
+      expect(find.text('男频'), findsOneWidget);
+      expect(find.text('女频'), findsOneWidget);
+
+      // 点「男频」后展开该性别的分类
+      await tester.tap(find.text('男频'));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('西方奇幻'), findsOneWidget);
+
+      // 19 个分类要一次铺开：第一个和最后一个都得在视口里，不用横向拖
+      final first = tester.getRect(find.text('西方奇幻'));
+      final last = tester.getRect(find.text('男频衍生'));
+      expect(last.top, greaterThan(first.top), reason: '分类应换行而不是挤在一行');
+      expect(last.bottom, lessThan(size.height), reason: '最后一个分类要落在视口内');
+      expect(last.left, lessThan(size.width - 24), reason: '最后一个分类不能超出右边界');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('短剧页在 ${size.width.toInt()}x${size.height.toInt()} 不溢出', (tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(wrap(const DramaPage()));
+      await tester.pump(const Duration(milliseconds: 300));
+
+      // 标题、搜索框、题材入口都应在
+      expect(find.text('短剧'), findsOneWidget);
+      expect(find.text('搜剧名、题材或主演'), findsOneWidget);
+      expect(find.text('总裁'), findsOneWidget);
+      expect(find.text('热门'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('搜索页在 ${size.width.toInt()}x${size.height.toInt()} 不溢出', (tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(wrap(const SearchPage()));
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.text('书名、作者、链接或编号'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+}
