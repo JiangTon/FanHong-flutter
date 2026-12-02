@@ -124,7 +124,20 @@ del "%APPDATA%\com.fanqie\fanqie_story\location.json"
 
 ---
 
-## 5. 已修问题清单（按调试顺序）
+## 5. 改动脉络
+
+理解「哪些是后加的」比读代码快：
+
+1. **合并两个项目**：以 `fanqie-desktop` 的界面与交互为骨架，把它的 Rust 接口层（设备注册、密钥交换、签名、正文解密）移植成 Dart；用 `Fanqie-novel-Downloader` 的产品形态（整本离线、TXT/EPUB 导出、本地导入、备份）补齐能力。
+2. **先密码学、后界面**：先让 `x-argus` / `x-ladon` 与 Rust 实现逐字节对齐，再往上搭数据层。顺序反了会陷入「界面很好但取不到内容」。
+3. **数据层**：正文解析 → 内存 + 磁盘缓存 → 请求优先级队列 → 离线包 → 导出 / 导入 / 备份。
+4. **界面**：外壳（无边框窗口、自绘按钮）、发现、搜索、书架、详情、阅读器（续读流 / 翻页 / 目录 / Aa）、摸鱼浮层、下载中心。
+5. **发现页改版**：接 `fanqie-assistant` 暴露的 App 接口，从「11 个平铺榜单」改成「4 个一级榜 + 二级分类」；顺手挖出 `creationStatus` 语义反了这个 bug。
+6. **短剧**：搜索 tab、详情、剧集目录、单集视频模型。播放地址确认拿不到，止步于信息层（原因见 API-NOTES 7.5）。
+7. **数据目录可迁移**：`location.json` 记录落点，复制 → 校验 → 切换，失败不动原配置。
+8. **交互修补**：二级分类由横滚改成换行铺满（原本右侧被裁）。
+
+## 6. 已修问题清单（按调试顺序）
 
 这些坑都踩过并修好了，列出来是为了别重复踩。
 
@@ -148,7 +161,7 @@ del "%APPDATA%\com.fanqie\fanqie_story\location.json"
 
 ---
 
-## 6. 已知限制与待办
+## 7. 已知限制与待办
 
 按「值不值得做」排：
 
@@ -161,7 +174,7 @@ del "%APPDATA%\com.fanqie\fanqie_story\location.json"
 
 ---
 
-## 7. 排障手册
+## 8. 排障手册
 
 | 看到什么 | 先查哪里 |
 | --- | --- |
@@ -176,7 +189,7 @@ del "%APPDATA%\com.fanqie\fanqie_story\location.json"
 
 ---
 
-## 8. Git
+## 9. Git
 
 - 远端：`git@github.com:JiangTon/Fanqie-story-flutter.git`（**SSH**，HTTPS 在本机证书吊销检查失败）
 - 已忽略：`build/`、`.dart_tool/`、IDE 目录
