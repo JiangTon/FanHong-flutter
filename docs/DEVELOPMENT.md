@@ -1,0 +1,184 @@
+# 开发与调试笔记
+
+> 这份文档是给「换一台机器继续改」准备的：环境怎么搭、命令怎么跑、踩过哪些坑、
+> 哪些东西看着能用其实是坏的。接口细节在 [API-NOTES.md](./API-NOTES.md)。
+
+---
+
+## 1. 环境
+
+| 项 | 版本 / 说明 |
+| --- | --- |
+| Flutter | 3.50.1 stable（`Dart SDK ^3.9.0`，见 `pubspec.yaml`） |
+| 平台 | Windows 10/11（需要 VS「使用 C++ 的桌面开发」）、macOS、Linux |
+| 依赖镜像 | `PUB_HOSTED_URL=https://pub.flutter-io.cn`（国内网络） |
+
+```bash
+flutter pub get
+flutter run -d windows
+```
+
+首次启动会自动注册设备（写入 `data/device.json`），大约 3–5 秒；期间界面能显示，取正文会稍慢。
+
+打包：
+
+```bash
+flutter build windows --release   # build/windows/x64/runner/Release/
+```
+
+---
+
+## 2. 跑测试
+
+```bash
+flutter test                 # 28 项，纯离线，不联网
+```
+
+联网的检查默认跳过，需要手动开：
+
+```bash
+FANQIE_LIVE=1 flutter test test/live_api_test.dart        # 搜索 → 目录 → 正文 → 解析
+FANQIE_LIVE=1 flutter test test/discover_live_test.dart   # 榜单 / 二级分类 / 热词 / 搜索
+FANQIE_LIVE=1 flutter test test/drama_live_test.dart      # 短剧搜索 → 详情 → 剧集 → 单集视频
+```
+
+### 坑 1：本地代理会让 `flutter test` 挂掉
+
+开发机如果设了 `HTTP_PROXY=127.0.0.1:xxxx`，测试进程会走代理，`flutter test` 直接连接失败（表现是「Test failed to load」或超时）。跑测试时把代理摘掉：
+
+```bash
+env -u HTTP_PROXY -u HTTPS_PROXY -u http_proxy -u https_proxy \
+    NO_PROXY=127.0.0.1,localhost flutter test
+```
+
+### 坑 2：live 测试不要复用 App 端的 `device.json`
+
+短剧和榜单走 `fanqienovel.com/reading` 同源口，**App 网关注册过的设备在这里会返回空响应**。
+`drama_live_test.dart` 里特意没有复制 `FANQIE_DEVICE_JSON`，让它自己注册一台——不要"优化"掉这一步。
+
+### 坑 3：exe 的时间戳不代表代码是新的
+
+Windows 上 `fanqie_story.exe` 只是外壳：
+
+- Release 的 Dart 代码在 `build/windows/x64/runner/Release/data/app.so`
+- Debug 的 Dart 代码在 `build/windows/x64/runner/Debug/data/flutter_assets/kernel_blob.bin`
+
+判断有没有重新构建，看这两个文件的时间，不是看 exe。曾经因为看 exe 时间误判「已经是最新构建」，结果跑的是旧逻辑。
+
+---
+
+## 3. 分层与改动落点
+
+```
+lib/
+├── app/            外壳、导航、主题注入
+├── core/           HTTP、路径、JSON 存储、窗口封装、JS 风格取值
+├── data/
+│   ├── models/     Book / Chapter / Drama / 设置 / 离线
+│   ├── sources/fanqie/   ← 只有这一层跟番茄有关
+│   ├── repositories/     阅读、书架、离线、搜索、短剧、数据源编排
+│   └── services/         导出、备份
+├── features/       按页面拆
+└── ui/             设计变量、主题、通用组件
+```
+
+设计约束：**换书源只替换 `data/sources/fanqie` 一层**。所以：
+
+- 不要把接口字段泄漏到 `features/`（页面只认 model）
+- 不要让 `sources` 依赖 `repositories`
+- 新增接口先落在 `sources`，再往上包仓库层缓存
+
+---
+
+## 4. 几个关键机制
+
+### 4.1 正文缓存与预取
+
+`chapter_repository.dart`
+
+- 内存 LRU + 磁盘 `cache/chapters/<itemId>.json`，上限 2000 章，启动时清理最旧
+- 所有取正文的请求走一个**优先级队列**：阅读（前台）插队到预取/下载（后台）之前，但两次请求间隔仍按最后一次算（≥6 秒）
+- 预取不再一章一次请求，而是把后面几章合成一次批量（接口单批 30 章）
+
+### 4.2 离线
+
+`offline_repository.dart`：`offline/<bookId>/meta.json` + `catalog.json` + `chapters/*.json`。
+读正文时优先离线包 → 本地导入 → 缓存 → 网络。断网只影响「没下载过的章节」。
+
+### 4.3 数据目录（可改）
+
+- 启动时 `AppPaths.init()` 先读**默认目录**下的 `location.json`，指到哪就用哪
+- 自定义目录不可写/被删 → 自动回落默认目录并清掉标记（不会卡在打不开）
+- 迁移 = 复制 `data/cache/offline/exports/imports` → 校验文件数 → 才写 `location.json`
+- **只复制不删除**，原目录留着；「恢复默认目录」只删记录，不动数据
+
+手工验证：
+
+```bash
+# 指到临时目录，启动后应该看到它自动建出五个子目录
+echo '{"root":"D:/tmp_fq_data"}' > "%APPDATA%\com.fanqie\fanqie_story\location.json"
+
+# 恢复
+del "%APPDATA%\com.fanqie\fanqie_story\location.json"
+```
+
+---
+
+## 5. 已修问题清单（按调试顺序）
+
+这些坑都踩过并修好了，列出来是为了别重复踩。
+
+| # | 现象 | 根因 | 修法 |
+| --- | --- | --- | --- |
+| 1 | 阅读页必抛 `FormatException: Invalid group` | Dart 的 `RegExp` 不支持 `(?is)` 内联标志 | 改成 `caseSensitive: false, dotAll: true` 构造参数（全项目 7 处） |
+| 2 | 正文解析万一再遇到怪标记就整章失败 | 解析只有一条正则路径 | 加「逐字符去标签」的朴素兜底，宁少排版不整章判死 |
+| 3 | 启动时书架读三次盘 | 外壳 / 书架页 / 登录回调各调一次 `load()` | 加 3 秒去重窗口 |
+| 4 | 登录成功后偶发「setState after dispose」 | Toast 用了已关闭弹窗的 context | 改用根导航 `rootNavigatorKey.currentContext` |
+| 5 | 云端书架失败变成未捕获异常 | `load()` 内直接 await sync | try/catch 包住，只打日志 |
+| 6 | 连续阅读时每章都要等 6 秒 | 预取一章一请求，排在限流后面 | 预取合批 + 后台低优先级 |
+| 7 | 长章节滚动卡 | 每次滚动 setState 重建整页正文 | 章内进度改 `ValueNotifier` 局部刷新 |
+| 8 | 数据目录出现 `fanqie_story\fanqie_story` | `path_provider` 已按应用隔离，又套了一层 | 直接用 `getApplicationSupportDirectory()` |
+| 9 | 详情页把连载书写成「已完结」，完本榜过滤后一本不剩 | `creationStatus` 语义反了（0 其实是完结） | 用书页 HTML 的「连载中/已完结」逐本核对后改正 |
+| 10 | 完本榜按分类过滤后翻页重复请求同一页 | 用 `books.length` 推算页码，过滤后长度会变 | 单独记 `_sourcePage`，按源页计数 |
+| 11 | 短剧搜索 9 部只显示 1 部 | `video_data` 是**数组**，且存在两套字段名 | 取 `first`，并兼容 `series_*` 与 `title/cover/sub_title` 两套 |
+| 12 | 二级分类只能看到前 8 个，右边被裁 | 单行横向滚动，无滚动提示 | 性别一行、分类 `Wrap` 换行铺开 |
+| 13 | Windows 构建报代码页错误 | `main.cpp` 里有中文注释 | 标题用 `\uXXXX` 转义，注释改英文 |
+| 14 | 图表/截图验证不了界面 | 这台机器的虚拟显卡下 GDI 抓不到 Flutter 内容（模板应用也空白） | 改用 widget 测试 + `LayoutBuilder` 断言，不依赖截图 |
+| 15 | `git push` 报 `CRYPT_E_NO_REVOCATION_CHECK` | 网络环境无法校验证书吊销列表 | 改用 SSH（`git@github.com:...`），本机 key 已绑定 |
+
+---
+
+## 6. 已知限制与待办
+
+按「值不值得做」排：
+
+1. **短剧播放**：现在只能浏览、选集、看每集信息。播放流要客户端播放器 SDK 用 `vid` 现换，HTTP 层不给地址，详见 API-NOTES 7.5。下一步方向：逆向 APK 里的取流逻辑（发布包已能通过 `gh-proxy.com` 下到）。
+2. **听书**：番茄的音频接口（音色、时间轴）未接；TTS 也未做。
+3. **段评**：读接口（段落评论数、列表、回复）已在 `app_api.dart` 实现，界面没接。
+4. **漫剧**：`tab_type=19` 的卡片还没解析。
+5. **多语言**：目前只有中文，下载器支持中/英/俄。
+6. **摸鱼独立小窗**：现在是同窗口浮层（原生透明小窗需要多窗口插件）。
+
+---
+
+## 7. 排障手册
+
+| 看到什么 | 先查哪里 |
+| --- | --- |
+| 「这一章没取到正文」+ 格式异常 | 是否是旧构建（见坑 3）；再看 `parseChapter` 的兜底是否触发 |
+| 「返回空响应（设备可能被作废）」 | `data/device.json` 是否来自另一条通道（坑 2）；删掉重启会重新注册 |
+| 榜单/分类空，但搜索正常 | 榜单 id 变了或 `rankMold` 参数变了，对照 API-NOTES 第 5 节 |
+| 短剧一部都出不来 | 卡片结构变了，对照 API-NOTES 7.1 打一次 `search/tab/v` 看 `video_data` 类型 |
+| 启动后窗口空白 | 先看 `stderr` 日志有没有异常；再确认 `location.json` 指向的目录是否还在 |
+| 阅读进度丢失 | 换过数据目录？进度在 `data/bookshelf.json`，看新目录里有没有 |
+
+调试期临时打印：`stderr.writeln(...)` 在 Windows 上会进 stderr，比 `print` 好定位（Debug 构建的 `flutter run` 也能看到）。用完记得删，别提交。
+
+---
+
+## 8. Git
+
+- 远端：`git@github.com:JiangTon/Fanqie-story-flutter.git`（**SSH**，HTTPS 在本机证书吊销检查失败）
+- 已忽略：`build/`、`.dart_tool/`、IDE 目录
+- 不要提交：`data/device.json`、`data/account.json` 这类运行时数据（本来只在 `%APPDATA%`，不在仓库里）
+- 提交前建议：`flutter analyze` 应 0 error / 0 warning；`flutter test` 应全绿

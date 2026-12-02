@@ -114,6 +114,13 @@ flutter build linux --release
 - macOS：`build/macos/Build/Products/Release/fanqie_story.app`
 - Linux：`build/linux/x64/release/bundle/`
 
+### 开发文档
+
+换机器继续改之前，先看这两份：
+
+- [接口实测记录](./docs/API-NOTES.md) —— 三条请求通道、正文加密格式、搜索与榜单参数、`creationStatus` 语义、短剧卡片的两种结构，以及「播放地址为什么拿不到」的完整失败清单。每条都标了验证方式，接口变了照着复核。
+- [开发与调试笔记](./docs/DEVELOPMENT.md) —— 环境与命令、测试时绕开本地代理与设备复用两个坑、15 个已修问题的根因、排障手册、已知限制与待办。
+
 ### 测试
 
 ```bash
