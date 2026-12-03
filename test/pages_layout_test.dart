@@ -7,7 +7,6 @@ import 'package:fanqie_story/core/storage/paths.dart';
 import 'package:fanqie_story/data/repositories/bookshelf_repository.dart';
 import 'package:fanqie_story/data/repositories/offline_repository.dart';
 import 'package:fanqie_story/data/repositories/settings_repository.dart';
-import 'package:fanqie_story/data/models/book.dart';
 import 'package:fanqie_story/features/discover/discover_page.dart';
 import 'package:fanqie_story/features/drama/drama_page.dart';
 import 'package:fanqie_story/features/search/search_page.dart';
@@ -28,8 +27,6 @@ Widget wrap(Widget child) {
     ),
   );
 }
-
-void _noop() {}
 
 void main() {
   setUpAll(() async {
@@ -79,29 +76,6 @@ void main() {
   });
 
   // 620x700 略小于最小窗口 900 宽时的内容区（侧栏 224 + 左右留白 60 = 616）
-  testWidgets('首屏推荐卡在窄宽度不溢出（长书名 + 两行简介）', (tester) async {
-    const book = Book(
-      id: '1',
-      title: '长夜将尽时，灯还亮着一整晚',
-      author: '沈砚',
-      description: '一个旧书店、一场下了四十年的雨，和三个不肯离开的人。编辑读完最后一页，在备忘录里只写了四个字：值得一读。',
-      wordCount: 1280000,
-      status: '已完结',
-      category: '都市',
-    );
-    for (final width in [1200.0, 900.0, 620.0]) {
-      tester.view.physicalSize = Size(width, 420);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.reset);
-      await tester.pumpWidget(wrap(const SizedBox(
-        width: double.infinity,
-        child: DiscoverHero(book: book, next: book, onRead: _noop, onOpen: _noop),
-      )));
-      await tester.pump();
-      expect(tester.takeException(), isNull, reason: '${width.toInt()} 宽的首屏不应溢出');
-    }
-  });
-
   for (final size in [const Size(1200, 800), const Size(900, 620), const Size(620, 700)]) {
     testWidgets('发现页在 ${size.width.toInt()}x${size.height.toInt()} 不溢出', (tester) async {
       tester.view.physicalSize = size;

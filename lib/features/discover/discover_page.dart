@@ -1,11 +1,10 @@
-/// 发现：编辑推荐首屏 + 榜单 + 二级分类。
+/// 发现：榜单 + 二级分类 + 封面墙。
 library;
 
 import 'package:flutter/material.dart';
 
 import '../../app/navigation.dart';
 import '../../data/models/book.dart';
-import '../../data/repositories/catalog_repository.dart';
 import '../../data/repositories/discover_repository.dart';
 import '../../data/sources/fanqie/web_api.dart';
 import '../../ui/theme/app_theme.dart';
@@ -35,10 +34,6 @@ class _DiscoverPageState extends State<DiscoverPage> with AutomaticKeepAliveClie
   final Set<String> _moreLoading = {};
   final Map<String, String> _error = {};
 
-  /// 首屏推荐的封面，第一次加载成功后就固定，翻榜单时不跳
-  Book? _featured;
-  Book? _featuredNext;
-  bool _opening = false;
 
   @override
   bool get wantKeepAlive => true;
@@ -73,10 +68,6 @@ class _DiscoverPageState extends State<DiscoverPage> with AutomaticKeepAliveClie
         _sourcePage[key] = 0;
         _loading.remove(key);
         if (res.books.isEmpty) _error[key] = '这个榜单暂时没有数据，换个分类试试';
-        if (res.books.length >= 1) {
-          _featured ??= res.books.first;
-          _featuredNext ??= res.books.length > 1 ? res.books[1] : res.books.first;
-        }
       });
     } catch (e) {
       if (!mounted) return;
@@ -137,22 +128,6 @@ class _DiscoverPageState extends State<DiscoverPage> with AutomaticKeepAliveClie
     _load();
   }
 
-  /// 首屏「开始阅读」：先拿目录，再从第一章进阅读器
-  Future<void> _readFeatured() async {
-    final book = _featured;
-    if (book == null || _opening) return;
-    setState(() => _opening = true);
-    try {
-      final entry = await CatalogRepository.instance.load(book.id);
-      if (entry.chapters.isEmpty) throw '这本书还没有可读章节';
-      await openReader(book.id, entry.chapters.first.id);
-    } catch (e) {
-      if (mounted) showToast(context, '$e'.replaceFirst('HttpError: ', ''), error: true);
-    } finally {
-      if (mounted) setState(() => _opening = false);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     super.build(context);
@@ -180,22 +155,9 @@ class _DiscoverPageState extends State<DiscoverPage> with AutomaticKeepAliveClie
           Expanded(
           child: CustomScrollView(
             slivers: [
-              if (_featured != null)
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: DiscoverHero(
-                      book: _featured!,
-                      next: _featuredNext,
-                      busy: _opening,
-                      onRead: _readFeatured,
-                      onOpen: () => openBook(_featured!.id),
-                    ),
-                  ),
-                ),
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.only(top: 20, bottom: 12),
+                  padding: const EdgeInsets.only(top: 4, bottom: 12),
                   child: Row(
                     children: [
                       Text('榜单', style: serifStyle(size: 17, weight: FontWeight.w600, color: c.textPrimary, letterSpacing: 0.3)),
@@ -355,186 +317,6 @@ class _SearchHintState extends State<_SearchHint> {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-/// 首屏推荐：左边文案 + 右边两本斜放的封面。
-/// 公开是为了让布局测试能单独渲染它（真实数据要联网，测试里拿不到）。
-class DiscoverHero extends StatefulWidget {
-  const DiscoverHero({super.key, required this.book, required this.next, required this.onRead, required this.onOpen, this.busy = false});
-
-  final Book book;
-  final Book? next;
-  final VoidCallback onRead;
-  final VoidCallback onOpen;
-  final bool busy;
-
-  @override
-  State<DiscoverHero> createState() => _DiscoverHeroState();
-}
-
-class _DiscoverHeroState extends State<DiscoverHero> {
-  bool _hoverArt = false;
-
-  String get _meta {
-    final b = widget.book;
-    final parts = <String>[];
-    if (b.wordCount > 0) parts.add('${(b.wordCount / 10000).round()} 万字');
-    if (b.status.isNotEmpty) parts.add(b.status);
-    if (b.category.isNotEmpty) parts.add(b.category);
-    return parts.join(' · ');
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.colors;
-    final book = widget.book;
-    final desc = book.description.replaceAll(RegExp(r'\s+'), ' ').trim();
-    return LayoutBuilder(builder: (context, constraints) {
-      final wide = constraints.maxWidth > 720;
-      return Container(
-        height: 212,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(Radiuses.lg),
-          border: Border.all(color: c.border),
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: c.isDark
-                ? const [Color(0xFF2A2622), Color(0xFF24211D), Color(0xFF2C2723)]
-                : const [Color(0xFFEFE7DA), Color(0xFFF7F2E8), Color(0xFFEDE4D6)],
-          ),
-        ),
-        child: Stack(
-          children: [
-            // 右上角暖光
-            Positioned(
-              right: -40,
-              top: -80,
-              child: Container(
-                width: 420,
-                height: 320,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: RadialGradient(colors: [c.accent.withValues(alpha: c.isDark ? 0.24 : 0.20), c.accent.withValues(alpha: 0)]),
-                ),
-              ),
-            ),
-            Padding(
-              padding: EdgeInsets.fromLTRB(30, 20, wide ? 24 : 30, 18),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Row(
-                          children: [
-                            Container(width: 14, height: 1, color: c.accent),
-                            const SizedBox(width: 6),
-                            Text('今日编辑推荐', style: eyebrowStyle(c.accent)),
-                          ],
-                        ),
-                        const SizedBox(height: 7),
-                        Text(
-                          book.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: serifStyle(size: 28, weight: FontWeight.w600, color: c.textPrimary, letterSpacing: 1),
-                        ),
-                        const SizedBox(height: 5),
-                        if (desc.isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
-                            child: Text(
-                              desc,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: uiStyle(size: 12, color: c.textSecondary, height: 1.75),
-                            ),
-                          )
-                        else
-                          const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            AppButton(label: '开始阅读', kind: AppButtonKind.primary, busy: widget.busy, onPressed: widget.onRead),
-                            const SizedBox(width: 10),
-                            AppButton(label: '查看详情', onPressed: widget.onOpen),
-                            if (_meta.isNotEmpty) ...[
-                              const SizedBox(width: 12),
-                              Flexible(
-                                child: Text(
-                                  _meta,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: uiStyle(size: 11, color: c.textTertiary),
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (wide) ...[
-                    const SizedBox(width: 20),
-                    MouseRegion(
-                      cursor: SystemMouseCursors.click,
-                      onEnter: (_) => setState(() => _hoverArt = true),
-                      onExit: (_) => setState(() => _hoverArt = false),
-                      child: GestureDetector(
-                        onTap: widget.onOpen,
-                        child: SizedBox(
-                          width: 196,
-                          height: 156,
-                          child: Stack(
-                            alignment: Alignment.center,
-                            children: [
-                              if (widget.next != null)
-                                Positioned(
-                                  right: 2,
-                                  top: 20,
-                                  child: Transform.rotate(
-                                    angle: 0.10,
-                                    child: _heroCover(widget.next!, 86, 128, 0.92),
-                                  ),
-                                ),
-                              Positioned(
-                                right: 44,
-                                top: 4,
-                                child: AnimatedRotation(
-                                  duration: const Duration(milliseconds: 200),
-                                  turns: _hoverArt ? 0 : -0.011,
-                                  child: _heroCover(book, 96, 144, 1),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
-        ),
-      );
-    });
-  }
-
-  Widget _heroCover(Book b, double w, double h, double opacity) {
-    final c = context.colors;
-    return Opacity(
-      opacity: opacity,
-      child: Container(
-        width: w,
-        height: h,
-        decoration: BoxDecoration(borderRadius: BorderRadius.circular(8), boxShadow: c.shadowMd),
-        child: CoverSheen(child: BookCover(url: b.cover, title: b.title, author: b.author)),
       ),
     );
   }

@@ -6,6 +6,8 @@
 
 Windows · macOS · Linux（同一套 Dart 代码，Android / iOS 可后续开启）
 
+仓库地址：<https://github.com/JiangTon/Fanqie-story-flutter>
+
 ---
 
 ## 这个项目做了什么
@@ -118,6 +120,7 @@ Windows · macOS · Linux（同一套 Dart 代码，Android / iOS 可后续开�
 环境：Flutter 3.35+（本项目在 3.50 / Dart 3.14 上验证）、对应平台的桌面工具链。
 
 ```bash
+git clone https://github.com/JiangTon/Fanqie-story-flutter.git
 cd Fanqie-story-flutter
 flutter pub get
 flutter run -d windows      # 或 -d macos / -d linux

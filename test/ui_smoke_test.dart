@@ -90,6 +90,7 @@ void main() {
     expect(find.text('WebDAV 备份'), findsNothing);
 
     await tester.tap(find.byTooltip('开源与关于'));
-    await waitFor(tester, find.text('参考的开源项目'));
+    await waitFor(tester, find.text('相关链接'));
+    expect(find.text('本项目源码'), findsOneWidget);
   });
 }
