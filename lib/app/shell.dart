@@ -16,7 +16,6 @@ import '../features/about/about_dialog.dart';
 import '../features/bookshelf/bookshelf_page.dart';
 import '../features/discover/discover_page.dart';
 import '../features/downloads/downloads_page.dart';
-import '../features/drama/drama_page.dart';
 import '../features/login/login_dialog.dart';
 import '../features/search/search_page.dart';
 import '../features/settings/settings_sheet.dart';
@@ -38,7 +37,6 @@ class _ShellPageState extends State<ShellPage> {
   static const _items = [
     (icon: Icons.explore_outlined, activeIcon: Icons.explore, label: '发现'),
     (icon: Icons.search, activeIcon: Icons.search, label: '搜索'),
-    (icon: Icons.movie_outlined, activeIcon: Icons.movie, label: '短剧'),
     (icon: Icons.menu_book_outlined, activeIcon: Icons.menu_book, label: '书架'),
     (icon: Icons.download_outlined, activeIcon: Icons.download, label: '下载'),
   ];
@@ -103,7 +101,6 @@ class _ShellPageState extends State<ShellPage> {
                       children: const [
                         DiscoverPage(),
                         SearchPage(),
-                        DramaPage(),
                         BookshelfPage(),
                         DownloadsPage(),
                       ],

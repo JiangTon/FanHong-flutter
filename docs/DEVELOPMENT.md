@@ -39,7 +39,6 @@ flutter test                 # 28 项，纯离线，不联网
 ```bash
 FANQIE_LIVE=1 flutter test test/live_api_test.dart        # 搜索 → 目录 → 正文 → 解析
 FANQIE_LIVE=1 flutter test test/discover_live_test.dart   # 榜单 / 二级分类 / 热词 / 搜索
-FANQIE_LIVE=1 flutter test test/drama_live_test.dart      # 短剧搜索 → 详情 → 剧集 → 单集视频
 FANQIE_LIVE=1 flutter test test/audio_live_test.dart      # 听书：音色 → 音频 → 时间轴 → 解密落盘
 ```
 
@@ -54,8 +53,8 @@ env -u HTTP_PROXY -u HTTPS_PROXY -u http_proxy -u https_proxy \
 
 ### 坑 2：live 测试不要复用 App 端的 `device.json`
 
-短剧和榜单走 `fanqienovel.com/reading` 同源口，**App 网关注册过的设备在这里会返回空响应**。
-`drama_live_test.dart` 里特意没有复制 `FANQIE_DEVICE_JSON`，让它自己注册一台——不要"优化"掉这一步。
+榜单走 `fanqienovel.com/reading` 同源口，**App 网关注册过的设备在这里会返回空响应**。
+`discover_live_test.dart` 里特意没有复制 `FANQIE_DEVICE_JSON`，让它自己注册一台——不要"优化"掉这一步。
 
 ### 坑 3：exe 的时间戳不代表代码是新的
 
@@ -110,7 +109,7 @@ lib/
 ├── data/
 │   ├── models/     Book / Chapter / Drama / 设置 / 离线
 │   ├── sources/fanqie/   ← 只有这一层跟番茄有关
-│   ├── repositories/     阅读、书架、离线、搜索、短剧、数据源编排
+│   ├── repositories/     阅读、书架、离线、搜索、数据源编排
 │   └── services/         导出、备份
 ├── features/       按页面拆
 └── ui/             设计变量、主题、通用组件
@@ -235,6 +234,9 @@ del "%APPDATA%\com.fanqie\fanhong\location.json"
     `media_kit_libs_windows_video`（libmpv-2.dll 构建时自动下载到 Release），
     新增 `features/drama/drama_player_page.dart`（进度/倍速/上下集/快捷键），
     详情页播放入口改为跳内置播放页。实测 Windows 上 libmpv 能解析并播放官网直链。
+16. **移除短剧功能（v2.0.0）**：决定专注小说，短剧整体删除——`features/drama/`、data 层
+    `drama` / `hongguo` 系列、shell 的短剧 tab、相关测试与依赖（media_kit 三个包，连带 13 个
+    传递依赖一并清掉）。接口调研存档保留在 API-NOTES §7 / §11，以后重启短剧功能时先看那里。
 
 ## 6. 已修问题清单（按调试顺序）
 
@@ -270,10 +272,7 @@ del "%APPDATA%\com.fanqie\fanhong\location.json"
 
 按「值不值得做」排：
 
-1. **短剧播放**：数据、播放地址、播放器全部内置，无外部服务依赖。用 media_kit（libmpv）
-   在应用内直接播放官网下发的明文 MP4，不外跳浏览器；支持进度/倍速/上下集/快捷键。
-   播放链接约 14 分钟有效，过期重点即可。若官网某天关掉网页播放通道，可考虑恢复
-   hongguo-web 服务端方案（见 API-NOTES §11.2）。
+1. **短剧**：短剧功能已移除（2026-12-03），接口调研存档保留在 API-NOTES §7 / §11。
 2. **听书**：番茄的音频接口（音色、时间轴）未接；TTS 也未做。
 3. **段评**：读接口（段落评论数、列表、回复）已在 `app_api.dart` 实现，界面没接。
 4. **漫剧**：`tab_type=19` 的卡片还没解析。
@@ -289,7 +288,6 @@ del "%APPDATA%\com.fanqie\fanhong\location.json"
 | 「这一章没取到正文」+ 格式异常 | 是否是旧构建（见坑 3）；再看 `parseChapter` 的兜底是否触发 |
 | 「返回空响应（设备可能被作废）」 | `data/device.json` 是否来自另一条通道（坑 2）；删掉重启会重新注册 |
 | 榜单/分类空，但搜索正常 | 榜单 id 变了或 `rankMold` 参数变了，对照 API-NOTES 第 5 节 |
-| 短剧一部都出不来 | 卡片结构变了，对照 API-NOTES 7.1 打一次 `search/tab/v` 看 `video_data` 类型 |
 | 启动后窗口空白 | 先看 `stderr` 日志有没有异常；再确认 `location.json` 指向的目录是否还在 |
 | 阅读进度丢失 | 换过数据目录？进度在 `data/bookshelf.json`，看新目录里有没有 |
 

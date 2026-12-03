@@ -56,7 +56,7 @@ class HttpReq {
   /// 是否走系统代理。默认 false（直连）。
   ///
   /// Windows 上系统/环境里常挂着一个本地代理（如 127.0.0.1:xxxx），
-  /// dart:io 的 HttpClient 默认会读它，导致所有书源/短剧请求卡在骨架屏。
+  /// dart:io 的 HttpClient 默认会读它，导致所有书源请求卡在骨架屏。
   /// 本项目的接口都是公网直连，默认绕开代理；真需要时代用方显式置 true。
   bool useProxy = false;
 

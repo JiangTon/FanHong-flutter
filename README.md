@@ -1,6 +1,6 @@
 # 番红 · FanHong
 
-> 一个番茄小说 + 短剧的桌面客户端：把 `fanqie-desktop` 的界面与阅读体验、`Fanqie-novel-Downloader` 的下载导出能力合成到一起，用 **Flutter** 重写。
+> 一个番茄小说桌面客户端：把 `fanqie-desktop` 的界面与阅读体验、`Fanqie-novel-Downloader` 的下载导出能力合成到一起，用 **Flutter** 重写。
 >
 > 非官方客户端，仅供个人学习与技术研究。使用前请阅读 [免责声明](#免责声明)。
 
@@ -79,25 +79,6 @@ Windows · macOS · Linux（同一套 Dart 代码，Android / iOS 可后续开�
 1. **`playinfo` 只认 POST**，且请求里不能带 `iid` / `device_id`。原实现用 GET，现在会返回 200 + 空响应（看着像设备被作废）。见 `docs/API-NOTES.md` 8.1。
 2. **音源是 CENC 加密的 Opus-in-MP4**。原实现在 `is_encrypt` 时直接报「暂不支持」，而现在几乎所有书都是加密的。这里自己解：`encryption_key` 走 spade 解码拿到 AES-128 密钥，再按 `senc` 里的每样本 IV 做 AES-CTR 解密，最后把 `enca` / `senc` / `saiz` / `saio` 这几个盒子就地改名成 `free`（体积与偏移都不变）。见 `data/services/cenc.dart`。
 
-### 短剧
-
-侧栏「短剧」入口，**所有数据与播放地址都在应用内直连红果官网获取，不需要任何外部服务**。
-
-- **浏览**：官网分类推荐（24/页）+ 4 个榜单（短剧热播 / 真人剧 / 漫剧 / AI 剧），
-  封面墙带评分、集数、名次角标，可翻页
-- **搜索**：官网搜索 API，题材词（总裁 / 重生 / 战神…）一点即搜
-- **详情**：官网下发简介、集数、评分、演员、标签，完整分集列表
-- **观看**：点「播放」或某一集 → **应用内置播放器直接播放**，不跳外部浏览器。
-  播放器支持进度拖动、暂停/快退快进、倍速（0.75–2x）、上下集切换，
-  键盘快捷键：空格播放/暂停、←→快退快进 10 秒、↑↓切集、Esc 返回
-- **边界**：播放地址由官网网页播放通道下发（无需签名/设备注册/CENC 解密），
-  链接约 14 分钟有效，过期后重新点一次即可；播放器为 media_kit（libmpv）
-
-> 之前曾短暂改走本机 hongguo-web 服务，后来发现官网网页播放器通道
-> `POST /api/video/protected/fallback-play-info` 就能直接拿播放地址，
-> 于是把外部依赖彻底去掉，全部内置。排查过程与接口细节见
-> [接口实测记录 §11.2](./docs/API-NOTES.md)。
-
 ### 外观与账号
 
 - 浅色 / 深色 / 跟随系统；暖象牙纸面 + 陶土橙，卡片比背景亮一档，靠发丝描边和很轻的阴影分层
@@ -159,7 +140,7 @@ dart run tool/gen_icon.dart 你的logo.png
 
 换机器继续改之前，先看这两份：
 
-- [接口实测记录](./docs/API-NOTES.md) —— 三条请求通道、正文加密格式、搜索与榜单参数、`creationStatus` 语义、短剧卡片的两种结构、红果官网 SSR 数据源，以及「播放地址为什么拿不到」的完整失败清单（含两个开源红果项目的接口清单与 V5 签名复核）。每条都标了验证方式，接口变了照着复核。
+- [接口实测记录](./docs/API-NOTES.md) —— 三条请求通道、正文加密格式、搜索与榜单参数、`creationStatus` 语义等接口实测记录。附录 §7 / §11 保留了短剧接口的调研存档（短剧功能已移除，供以后重启时参考）。每条都标了验证方式，接口变了照着复核。
 - [开发与调试笔记](./docs/DEVELOPMENT.md) —— 环境与命令、测试时绕开本地代理与设备复用两个坑、15 个已修问题的根因、排障手册、已知限制与待办。
 
 ### 测试
@@ -180,7 +161,7 @@ flutter test
 - **备份**：打包后删除本地文件，可完整回灌
 - **界面**：主界面、四个页签、书架三选项卡、设置与关于弹窗均可正常渲染
 - **异常输入**：残缺标签、纯文本正文不会让整章解析失败
-- **布局**：发现页 / 搜索页 / 短剧页在 1200×800 与 900×620 下不溢出
+- **布局**：发现页 / 搜索页在 1200×800 与 900×620 下不溢出
 - **数据迁移**：统计体积、整份复制并校验、重试跳过相同文件、拒绝相同/子目录/上级目录、恢复默认只清记录不动数据
 - **官网接口**：`_ROUTER_DATA` 括号配对提取、字符串内花括号与转义引号、搜索 API 结果解析（video_data 字段族 / keyword 兜底 id / 去重）、官网字段序列化往返与旧 JSON 兼容
 - **完结状态**：`creationStatus` 按番茄约定（0 = 已完结）解析，完本榜过滤生效
@@ -190,7 +171,6 @@ flutter test
 ```bash
 FANQIE_LIVE=1 flutter test test/live_api_test.dart        # 搜索 → 目录 → 正文 → 解析
 FANQIE_LIVE=1 flutter test test/discover_live_test.dart   # 四个榜单 / 二级分类 / 热词 / 搜索
-FANQIE_LIVE=1 flutter test test/drama_live_test.dart      # 内置链路：官网分类 → 榜单 → 搜索 → 详情 → 播放地址
 FANQIE_LIVE=1 flutter test test/audio_live_test.dart      # 听书音色 / 时间轴 / 音源解密
 ```
 
@@ -223,16 +203,12 @@ lib/
 │   │   ├── app_api.dart          App 接口：设备注册 → 密钥交换 → 批量正文 → 搜索 → 段评
 │   │   ├── web_api.dart          网页接口：详情、目录、分类排行、书城榜单、搜索兜底
 │   │   ├── account_api.dart      扫码登录、云书架、阅读历史、进度同步
-│   │   ├── drama_api.dart        短剧旧通道（番茄网关，UI 已不使用）
-│   │   ├── hongguo_web_api.dart  红果官网：分类 / 榜单 / 搜索 / 详情 / 播放通道（全内置）
 │   │   ├── audio_api.dart        听书：音色、章节音频、句子时间轴
 │   │   ├── crypto/spade.dart     听书密钥的 spade 解码
 │   │   └── font_decode.dart      网页字体反爬解码表
 │   ├── repositories/
 │   │   ├── discover_repository.dart  榜单 × 二级分类的数据源编排
 │   │   ├── search_history.dart       搜索历史
-│   │   ├── drama_repository.dart     旧短剧通道缓存（UI 已不使用）
-│   │   ├── hongguo_repository.dart   短剧服务取数与缓存
 │   │   ├── chapter_repository.dart  正文解析、内存 + 磁盘缓存、优先级队列、预取
 │   │   ├── catalog_repository.dart  详情 + 目录缓存（10 分钟 / 6 本）
 │   │   ├── bookshelf_repository.dart 书架、进度、书签、云端合并
@@ -245,7 +221,6 @@ lib/
 ├── features/
 │   ├── discover/ search/ bookshelf/ detail/
 │   ├── reader/                   阅读页、分页视图、目录抽屉、Aa 面板
-│   ├── drama/                    短剧列表、详情、选集与内置播放器
 │   ├── reader/audio_bar.dart     听书条（播放、音色、倍速、续章）
 │   ├── moyu/                     摸鱼浮层
 │   ├── downloads/                下载与导出中心
@@ -302,7 +277,6 @@ imports/     导入的本地书
 - **听书**：已实现（真人主播 + AI 朗读、按时间轴跟读、自动续章）。个别 Windows 版本缺少 Opus 解码器时会提示换音色
 - **段评**：读接口（段落评论数、评论列表、回复）已在 `app_api.dart` 中实现，界面尚未接入，阅读页暂不显示气泡
 - **搜索 tab**：fanqie-assistant 使用的 `/bookapi/search/tab/v`（综合 / 听书 / 漫画 + 筛选器）在 anonymous 设备下返回空响应，暂未接入；当前用 `/bookapi/search/page/v` 分页搜索
-- **短剧播放**：分类 / 榜单 / 搜索 / 详情 / 播放地址全部内置直连红果官网，无外部服务依赖；应用内用 media_kit 内置播放器直接播放，不外跳浏览器
 - **摸鱼**：桌面端原生「透明独立小窗」需要多窗口能力，这里用**同窗口浮层**实现同样的操作方式（只显示正文、可调底色透明度与字号、窗口置顶、`Esc` 退出）；悬停出现的控制条与右下角改尺寸都保留了
 - **多语言**：下载器支持中 / 英 / 俄，本项目目前只有中文
 
@@ -315,7 +289,7 @@ imports/     导入的本地书
 | 项目 | 许可 | 用途 |
 | --- | --- | --- |
 | [MoYiC6/fanqie-desktop](https://github.com/MoYiC6/fanqie-desktop) | MIT | 界面与交互设计蓝本；App / 网页接口、签名与正文解密逻辑由其 Rust 实现移植 |
-| [POf-L/Fanqie-novel-Downloader](https://github.com/POf-L/Fanqie-novel-Downloader) | 见其仓库 | 下载、导出、导入、备份与短剧入口的产品形态参考 |
+| [POf-L/Fanqie-novel-Downloader](https://github.com/POf-L/Fanqie-novel-Downloader) | 见其仓库 | 下载、导出、导入、备份的产品形态参考 |
 | [Jees996/fanqie-novel-downloader](https://github.com/Jees996/fanqie-novel-downloader) | MIT | 番茄 App 网关的设备注册、密钥交换与正文 AES 解密流程 |
 | [naiyQAQ/fanqie-assistant](https://github.com/naiyQAQ/fanqie-assistant) | GPL-3.0 | 上述项目的网关签名与加解密算法参考 |
 

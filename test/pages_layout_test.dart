@@ -8,7 +8,6 @@ import 'package:fanhong/data/repositories/bookshelf_repository.dart';
 import 'package:fanhong/data/repositories/offline_repository.dart';
 import 'package:fanhong/data/repositories/settings_repository.dart';
 import 'package:fanhong/features/discover/discover_page.dart';
-import 'package:fanhong/features/drama/drama_page.dart';
 import 'package:fanhong/features/search/search_page.dart';
 import 'package:fanhong/ui/theme/app_theme.dart';
 import 'package:fanhong/ui/theme/tokens.dart';
@@ -126,22 +125,6 @@ void main() {
       expect(find.text('已完结'), findsOneWidget);
       expect(find.text('榜单序'), findsOneWidget);
       expect(find.text('字数'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
-
-    testWidgets('短剧页在 ${size.width.toInt()}x${size.height.toInt()} 不溢出', (tester) async {
-      tester.view.physicalSize = size;
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.reset);
-
-      await tester.pumpWidget(wrap(const DramaPage()));
-      await tester.pump(const Duration(milliseconds: 300));
-
-      // 标题、搜索框、题材入口都应在
-      expect(find.text('短剧'), findsOneWidget);
-      expect(find.text('搜剧名、题材或主演'), findsOneWidget);
-      expect(find.text('总裁'), findsOneWidget);
-      expect(find.text('热门'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
