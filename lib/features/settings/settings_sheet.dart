@@ -4,6 +4,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/app_info.dart';
 import '../../core/platform.dart';
 import '../../core/storage/paths.dart';
 import '../../data/repositories/settings_repository.dart';
@@ -251,7 +252,7 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                   ),
                   const SizedBox(height: 16),
                   Text(
-                    '番茄故事 1.0.0 · 非官方客户端，仅供个人学习与阅读使用。\n不存储、不分发任何小说内容，所有内容均直接向官方服务器请求。',
+                    '$appName $appVersion · 非官方客户端，仅供个人学习与阅读使用。\n不存储、不分发任何小说内容，所有内容均直接向官方服务器请求。',
                     style: uiStyle(size: 10.5, height: 1.75, color: c.textTertiary),
                   ),
                 ],

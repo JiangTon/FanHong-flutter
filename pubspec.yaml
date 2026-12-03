@@ -1,7 +1,7 @@
 name: fanqie_story
 description: "番茄故事 · 阅读、离线下载与导出（跨平台桌面客户端）"
 publish_to: "none"
-version: 1.0.0+1
+version: 1.5.0+2
 
 environment:
   sdk: ^3.9.0

@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/app_info.dart';
 import '../../ui/theme/app_theme.dart';
 import '../../ui/theme/tokens.dart';
 import '../../ui/widgets/common.dart';
@@ -79,7 +80,7 @@ Future<void> showAboutDialogBox(BuildContext context) async {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text('番茄故事', style: serifStyle(size: 19, weight: FontWeight.w600, color: c.textPrimary, letterSpacing: 0.4)),
+                          Text(appName, style: serifStyle(size: 19, weight: FontWeight.w600, color: c.textPrimary, letterSpacing: 0.4)),
                           const SizedBox(height: 4),
                           Text('阅读、离线与导出 · 跨平台桌面客户端', style: uiStyle(size: 11.5, color: c.textTertiary)),
                           if (buildStamp().isNotEmpty) ...[
@@ -92,7 +93,7 @@ Future<void> showAboutDialogBox(BuildContext context) async {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                       decoration: BoxDecoration(color: c.bgCardAlt, borderRadius: BorderRadius.circular(20), border: Border.all(color: c.border)),
-                      child: Text('v1.0.0', style: monoStyle(size: 10.5, color: c.textSecondary)),
+                      child: Text(appVersionLabel, style: monoStyle(size: 10.5, color: c.textSecondary)),
                     ),
                   ],
                 ),
