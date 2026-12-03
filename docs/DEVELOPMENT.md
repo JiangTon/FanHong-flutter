@@ -261,3 +261,33 @@ del "%APPDATA%\com.fanqie\fanqie_story\location.json"
 - 已忽略：`build/`、`.dart_tool/`、IDE 目录
 - 不要提交：`data/device.json`、`data/account.json` 这类运行时数据（本来只在 `%APPDATA%`，不在仓库里）
 - 提交前建议：`flutter analyze` 应 0 error / 0 warning；`flutter test` 应全绿
+
+---
+
+## 10. 版本号与发布
+
+**每次功能更新都要迭代版本号**，不用等发版才想起来。
+
+| 改动类型 | 用哪种 | 例子 |
+| --- | --- | --- |
+| 新功能、交互改版 | `minor` | 1.5.0 → 1.6.0 |
+| 只修 bug、样式微调 | `patch` | 1.5.0 → 1.5.1 |
+| 大改版 / 不兼容改动 | `major` | 1.5.0 → 2.0.0 |
+| 同版本重新打包 | `build` | 1.5.0+2 → 1.5.0+3 |
+
+版本号原本散在三处（`pubspec.yaml`、`lib/core/app_info.dart`、`windows/runner/Runner.rc`），现在一条命令同步：
+
+```bash
+dart run tool/bump_version.dart minor        # 真正写入
+dart run tool/bump_version.dart patch -n     # 只预览，不写盘
+```
+
+`+N` 构建号每次都会加一；major / minor 会把低位清零。
+
+发版清单：
+
+1. `dart run tool/bump_version.dart <kind>`
+2. `flutter analyze` 0 error / 0 warning，`flutter test` 全绿
+3. `flutter build windows --release`
+4. 打开「关于」确认版本号和「构建于 …」都是刚才的
+5. 提交 `chore(release): 版本号升到 x.y.z+n` 并推送
