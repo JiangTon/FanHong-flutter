@@ -1,15 +1,15 @@
 /// 短剧详情：红果官网下发的简介、演员、选集；播放地址内置解析。
 ///
 /// 数据来自官网 SSR，播放地址走官网网页播放通道（应用内直接请求），
-/// 拿到明文 mp4 后用系统浏览器打开即可观看。
+/// 拿到明文 mp4 后用应用内置的 media_kit 播放器直接播放，不跳外部浏览器。
 library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/models/drama.dart';
 import '../../data/repositories/hongguo_repository.dart';
+import 'drama_player_page.dart';
 import '../../ui/theme/app_theme.dart';
 import '../../ui/theme/tokens.dart';
 import '../../ui/widgets/common.dart';
@@ -62,23 +62,24 @@ class _DramaDetailPageState extends State<DramaDetailPage> {
     }
   }
 
-  Future<void> _openPlayer([String? episodeId]) async {
-    final target = episodeId ?? (_episodes.isNotEmpty ? _episodes.first.id : '');
-    if (target.isEmpty) {
-      if (mounted) showToast(context, '这一部剧还没有可播放的分集');
+  /// 跳内置播放页，不依赖外部浏览器
+  void _openPlayer([String? episodeId]) {
+    if (_episodes.isEmpty) {
+      showToast(context, '这一部剧还没有可播放的分集');
       return;
     }
-    try {
-      final url = await HongguoRepository.instance.playUrl(target);
-      if (url == null || url.isEmpty) {
-        if (mounted) showToast(context, '没有拿到播放地址，请检查网络');
-        return;
-      }
-      final ok = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
-      if (!ok && mounted) showToast(context, '没能打开浏览器');
-    } catch (e) {
-      if (mounted) showToast(context, '$e'.replaceFirst('HttpError: ', ''));
-    }
+    final target = episodeId ?? _episodes.first.id;
+    final index = _episodes.indexWhere((e) => e.id == target);
+    final drama = _drama ?? Drama(id: widget.dramaId, title: '短剧');
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => DramaPlayerPage(
+          drama: drama,
+          episodes: _episodes,
+          index: index < 0 ? 0 : index,
+        ),
+      ),
+    );
   }
 
   @override
@@ -132,9 +133,9 @@ class _DramaDetailPageState extends State<DramaDetailPage> {
           Padding(
             padding: const EdgeInsets.only(right: 6),
             child: AppButton(
-              label: '在浏览器观看',
+              label: '播放',
               dense: true,
-              icon: Icons.open_in_new,
+              icon: Icons.play_arrow_rounded,
               onPressed: _openPlayer,
             ),
           ),
@@ -269,8 +270,8 @@ class _DramaDetailPageState extends State<DramaDetailPage> {
         ),
         const SizedBox(height: 10),
         Text(
-          '播放地址由官网网页播放通道在应用内解析，点上方按钮会在浏览器中播放。'
-          '桌面端不内嵌播放器，所以播放交给系统浏览器。',
+          '播放地址由官网网页播放通道在应用内解析，点上方按钮在应用内置播放器里观看，'
+          '支持拖动进度、倍速、上下集切换，不跳外部浏览器。',
           style: TextStyle(fontSize: 10.5, height: 1.8, color: c.textSecondary.withValues(alpha: 0.8)),
         ),
       ],
@@ -282,7 +283,7 @@ class _DramaDetailPageState extends State<DramaDetailPage> {
       context: context,
       backgroundColor: context.colors.bgPrimary,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
-      builder: (context) => _EpisodeSheet(dramaId: widget.dramaId, episode: ep),
+      builder: (context) => _EpisodeSheet(episode: ep, onPlay: () => _openPlayer(ep.id)),
     );
   }
 
@@ -363,12 +364,12 @@ class _EpisodeChipState extends State<_EpisodeChip> {
   }
 }
 
-/// 单集面板：展示官网下发的 vid + 浏览器播放入口
+/// 单集面板：展示官网下发的分集编号 + 应用内播放入口
 class _EpisodeSheet extends StatelessWidget {
-  const _EpisodeSheet({required this.dramaId, required this.episode});
+  const _EpisodeSheet({required this.episode, required this.onPlay});
 
-  final String dramaId;
   final DramaEpisode episode;
+  final VoidCallback onPlay;
 
   @override
   Widget build(BuildContext context) {
@@ -389,7 +390,7 @@ class _EpisodeSheet extends StatelessWidget {
           ),
           const SizedBox(height: 14),
           Text(
-            '播放地址在应用内解析，点下方按钮在浏览器中播放这一集。',
+            '点下方按钮在应用内播放这一集，可拖动进度、倍速、切换上下集。',
             style: TextStyle(fontSize: 12, height: 1.7, color: c.textSecondary),
           ),
           const SizedBox(height: 8),
@@ -399,23 +400,15 @@ class _EpisodeSheet extends StatelessWidget {
             label: '播放这一集',
             icon: Icons.play_arrow_rounded,
             dense: true,
-            onPressed: () async {
-              try {
-                final url = await HongguoRepository.instance.playUrl(ep.id);
-                if (url == null || url.isEmpty) {
-                  if (context.mounted) showToast(context, '没有拿到播放地址');
-                  return;
-                }
-                await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
-              } catch (e) {
-                if (context.mounted) showToast(context, '$e'.replaceFirst('HttpError: ', ''));
-              }
+            onPressed: () {
+              Navigator.of(context).pop();
+              onPlay();
             },
           ),
           const SizedBox(height: 16),
           Text(
             '官网网页播放器通道直接下发明文 MP4 地址，无需签名或设备注册；'
-            '桌面端不内嵌播放器，播放交给系统浏览器。',
+            '播放由应用内置播放器完成，不跳外部浏览器。',
             style: TextStyle(fontSize: 10.5, height: 1.85, color: c.textSecondary.withValues(alpha: 0.85)),
           ),
         ],

@@ -447,8 +447,15 @@ Body:    {"item_id":"<官网详情给的 v1_ 开头 vid>"}
 ```
 
 返回 `{"main_url":"https://...mp4?...","url_expire":<秒级时间戳>,"server_time":...}`。
-实测 Dart 侧 324ms 拿到直链，Range 请求返回 `206` + `ftypisom`，无需签名/设备注册/CENC 解密。
-链接约 6 分钟过期，过期后重新点一次即可。桌面端不内嵌播放器，交给系统浏览器打开。
+实测 Dart 侧 324ms 拿到直链，Range 请求返回 `206` + `ftypisom`，无需签名/设备注册/CENC 解密；
+直链不带任何 Referer/UA 也能取流（无防盗链）。实测过期时间约 14 分钟（864 秒），过期后重新点一次即可。
+
+**播放器**：应用内用 `media_kit`（Windows 走 `media_kit_libs_windows_video` 打包的 libmpv-2.dll，
+29.7MB，构建时自动下载到 Release 目录）直接播放，不外跳浏览器。实测在 Windows 上
+`Player.open()` 后 4 秒：`duration=1:17.2`、`position=3.6`、`playing=true`，解码正常。
+播放页 `DramaPlayerPage` 支持进度拖动 / 倍速 / 上下集 / 键盘快捷键。
+注意：widget 测试环境 PATH 不含 Release 目录，若要测试播放需
+`MediaKit.ensureInitialized(libmpv: 'build/windows/x64/runner/Release/libmpv-2.dll')`。
 
 > 历史方案（已移除）：hongguo-web 本地服务 `/api/home`、`/api/category`、`/api/search`、
 > `/api/detail`、`/api/play` 也可用，但需要额外启动 Node 服务；既然官网通道已够用，

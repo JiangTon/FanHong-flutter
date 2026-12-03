@@ -231,6 +231,10 @@ del "%APPDATA%\com.fanqie\fanhong\location.json"
     本地服务，随后找到官网网页播放通道 `POST /api/video/protected/fallback-play-info`
     （返回明文 MP4，无需签名），于是**把外部服务彻底去掉**，数据 + 播放全部内置直连官网。
     `HongguoWebApi.playUrl(vid)` 就是这条通道，删除了 bridge 与启动脚本。详见 API-NOTES §11.2。
+15. **内置播放器（v1.10.0）**：用户要求播放不外跳浏览器。加 `media_kit` + `media_kit_video` +
+    `media_kit_libs_windows_video`（libmpv-2.dll 构建时自动下载到 Release），
+    新增 `features/drama/drama_player_page.dart`（进度/倍速/上下集/快捷键），
+    详情页播放入口改为跳内置播放页。实测 Windows 上 libmpv 能解析并播放官网直链。
 
 ## 6. 已修问题清单（按调试顺序）
 
@@ -266,9 +270,10 @@ del "%APPDATA%\com.fanqie\fanhong\location.json"
 
 按「值不值得做」排：
 
-1. **短剧播放**：数据 + 播放地址全部内置直连红果官网，无外部服务依赖。播放走系统浏览器
-   打开官网下发的明文 MP4 地址（约 6 分钟有效，过期重新点一次即可），应用内不内嵌播放器。
-   若官网某天关掉网页播放通道，可考虑恢复 hongguo-web 服务端方案（见 API-NOTES §11.2）。
+1. **短剧播放**：数据、播放地址、播放器全部内置，无外部服务依赖。用 media_kit（libmpv）
+   在应用内直接播放官网下发的明文 MP4，不外跳浏览器；支持进度/倍速/上下集/快捷键。
+   播放链接约 14 分钟有效，过期重点即可。若官网某天关掉网页播放通道，可考虑恢复
+   hongguo-web 服务端方案（见 API-NOTES §11.2）。
 2. **听书**：番茄的音频接口（音色、时间轴）未接；TTS 也未做。
 3. **段评**：读接口（段落评论数、列表、回复）已在 `app_api.dart` 实现，界面没接。
 4. **漫剧**：`tab_type=19` 的卡片还没解析。

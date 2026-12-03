@@ -1,7 +1,7 @@
 name: fanhong
 description: "番红 · 阅读、离线下载与导出（跨平台桌面客户端）"
 publish_to: "none"
-version: 1.9.0+6
+version: 1.10.0+7
 
 environment:
   sdk: ^3.9.0
@@ -29,6 +29,9 @@ dependencies:
   # 导出 / 导入 EPUB
   archive: ^3.6.1
   xml: ^6.5.0
+  media_kit: ^1.2.6
+  media_kit_video: ^2.0.1
+  media_kit_libs_windows_video: ^1.0.11
 
 dev_dependencies:
   flutter_test:
