@@ -91,6 +91,32 @@ lib/
 
 ---
 
+## 3.1 界面：设计语言与改动落点
+
+界面按 `design/ui-prototype.html` 的可交互原型实现，改样式时优先动令牌和通用组件，而不是逐页调数值。
+
+```
+ui/theme/tokens.dart   颜色 / 圆角 / 阴影 / 字体族 / 侧栏宽度
+ui/theme/app_theme.dart  ThemeData 装配 + serifStyle / uiStyle / monoStyle / eyebrowStyle
+ui/widgets/common.dart  AppButton / IconButton / BookCover / BookCard / RankBookCard /
+                        SegControl / PillTab / CardBox / PageHeader / SectionHeader /
+                        ProgressBar / RingProgress / EmptyState / showToast
+```
+
+约定：
+
+- **层次靠表面**：`bgPrimary` 是页面底色，`bgCard` 比它亮，`bgCardAlt` 是卡片里的浅槽。不要用大块深色区分区块。
+- **描边只有两档**：`border`（发丝线，分割用）、`borderStrong`（控件外框）。阴影用 `shadowSm / shadowMd / shadowLg`，不要手写 BoxShadow。
+- **强调色只出现在主操作和选中态**：主按钮是 `accentGradient` 竖向渐变，次按钮是白底 + 描边 + 极轻阴影，其余一律 ghosts。
+- **字体分工**：标题 / 书名 / 章节名用 `serifStyle`，控件与正文用 `uiStyle`，数字对齐用 `monoStyle`（同族 tabular figures，不混排 mono 字族，避免缺字）。
+- **页面骨架**：`PageHeader`（衬线标题 + 弱说明 + 右侧操作）→ 内容。滚动内容用 `CustomScrollView` + Sliver，骨架屏放 `SliverToBoxAdapter`（不要塞进 `SliverFillRemaining`，它会查子组件的 intrinsic 高度，`LayoutBuilder` 会直接抛异常）。
+- **封面兜底**：没有网图时按书名哈希取 10 套渐变之一，把书名与作者印在封面上；左上角压了排名角标时传 `contentTopInset` 让文字避开。
+- **阅读器浮层**：顶栏 / 底栏用 `_Glass`（BackdropFilter + 半透明底色），不要在正文上加不透明条。
+
+写测试时可以照 `test/pages_layout_test.dart` 的写法：固定 `view.physicalSize`，pump 目标页，最后 `expect(tester.takeException(), isNull)`，溢出会直接变成异常。
+
+---
+
 ## 4. 几个关键机制
 
 ### 4.1 正文缓存与预取
@@ -154,7 +180,8 @@ del "%APPDATA%\com.fanqie\fanqie_story\location.json"
 7. **数据目录可迁移**：`location.json` 记录落点，复制 → 校验 → 切换，失败不动原配置。
 8. **交互修补**：二级分类由横滚改成换行铺满（原本右侧被裁）。
 9. **下载提速**：原来「5 章一批 + 串行 + 每批硬等 6 秒」，1544 章要半小时；改成「30 章一批 + 800ms 间隔 + 失败退避」，104 章 9.5 秒、0 失败。依据见 API-NOTES 3.1。
-10. **听书**：按 fanqie-desktop 的听书条做（音色 / 跟读 / 续章 / 倍速），但数据层两处必须改——playinfo 现在是 POST 且不能带设备参数，音源是 CENC 加密的 Opus-in-MP4，于是顺带写了一个 MP4 盒子解析 + AES-CTR 解密器。见 API-NOTES 8。
+10. **界面重做**：按 `design/ui-prototype.html` 把整站视觉统一到「暖象牙纸面 + 陶土橙」——重写令牌（新增 surface / 三级文字 / 两级描边 / 三档阴影）、通用组件（渐变主按钮、分段控件、卡片、封面兜底、环形进度）、侧栏（选中态白卡 + 左侧竖条 + 计数角标）、发现页（编辑推荐首屏 + 榜单分段 + 分类胶囊）、搜索（大搜索框 + 右侧热搜 + 横向结果行）、书架（接着读大卡）、详情（目录改网格）、阅读器（悬浮毛玻璃工具条 + 环形进度）。原「分类书库」作为第五个分段保留，功能没丢。
+11. **听书**：按 fanqie-desktop 的听书条做（音色 / 跟读 / 续章 / 倍速），但数据层两处必须改——playinfo 现在是 POST 且不能带设备参数，音源是 CENC 加密的 Opus-in-MP4，于是顺带写了一个 MP4 盒子解析 + AES-CTR 解密器。见 API-NOTES 8。
 
 ## 6. 已修问题清单（按调试顺序）
 

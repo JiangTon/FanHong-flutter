@@ -227,22 +227,31 @@ class _BookDetailPageState extends State<BookDetailPage> {
                           ),
                           SliverToBoxAdapter(
                             child: Padding(
-                              padding: const EdgeInsets.fromLTRB(contentPadding, 26, contentPadding, 8),
-                              child: Text(
-                                '目录（${_chapters.length}章）',
-                                style: TextStyle(fontSize: 14, color: c.textSecondary, fontWeight: FontWeight.w500),
+                              padding: const EdgeInsets.fromLTRB(contentPadding, 0, contentPadding, 0),
+                              child: SectionHeader(
+                                title: '目录',
+                                trailing: Text('${_chapters.length} 章', style: uiStyle(size: 11, color: c.textTertiary)),
                               ),
                             ),
                           ),
-                          SliverList.builder(
-                            itemCount: _chapters.length,
-                            itemBuilder: (context, i) {
-                              final ch = _chapters[i];
-                              return _ChapterRow(
-                                chapter: ch,
-                                onTap: () => openReader(book.id, ch.id),
-                              );
-                            },
+                          SliverPadding(
+                            padding: EdgeInsets.symmetric(horizontal: contentPadding - 8),
+                            sliver: SliverGrid(
+                              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                                maxCrossAxisExtent: 250,
+                                mainAxisExtent: 34,
+                                crossAxisSpacing: 2,
+                                mainAxisSpacing: 2,
+                              ),
+                              delegate: SliverChildBuilderDelegate(
+                                (context, i) => _ChapterRow(
+                                  chapter: _chapters[i],
+                                  index: i + 1,
+                                  onTap: () => openReader(book.id, _chapters[i].id),
+                                ),
+                                childCount: _chapters.length,
+                              ),
+                            ),
                           ),
                           const SliverToBoxAdapter(child: SizedBox(height: 40)),
                         ],
@@ -261,13 +270,16 @@ class _TopBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     return SizedBox(
-      height: 52,
+      height: 46,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 10, 120, 0),
+        padding: const EdgeInsets.fromLTRB(18, 6, 120, 0),
         child: Row(
           children: [
-            AppButton(label: '返回', dense: true, icon: Icons.arrow_back, onPressed: onBack),
+            AppButton(label: '返回', dense: true, kind: AppButtonKind.ghost, icon: Icons.arrow_back, onPressed: onBack),
+            const SizedBox(width: 10),
+            Text('发现 / 详情', style: uiStyle(size: 11, color: c.textTertiary)),
           ],
         ),
       ),
@@ -302,72 +314,107 @@ class _Header extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     final off = offline;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: 168,
-          child: AspectRatio(aspectRatio: 3 / 4, child: BookCover(url: book.cover, title: book.title, radius: 10)),
-        ),
-        const SizedBox(width: 26),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(book.title, style: serifStyle(size: 24, weight: FontWeight.w600, color: c.textPrimary)),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 14,
-                runSpacing: 6,
-                children: [
-                  if (book.author.isNotEmpty) _meta(book.author, c),
-                  if (book.category.isNotEmpty) _meta(book.category, c),
-                  _meta(book.status, c),
-                  if (book.wordCount > 0) _meta('${(book.wordCount / 10000).toStringAsFixed(1)}万字', c),
-                ],
-              ),
-              const SizedBox(height: 14),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 720),
-                child: Text(
-                  book.description.isEmpty ? '暂无简介' : book.description,
-                  maxLines: 5,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12.5, height: 1.75, color: c.textSecondary),
-                ),
-              ),
-              const SizedBox(height: 18),
-              Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  AppButton(label: '开始阅读', kind: AppButtonKind.primary, onPressed: onRead),
-                  AppButton(label: inShelf ? '移出书架' : '加入书架', onPressed: onToggleShelf),
-                  _OfflineButton(item: off, busy: busy, onTap: onToggleOffline, onDelete: onDeleteOffline),
-                  AppButton(label: '导出 TXT', icon: Icons.description_outlined, onPressed: () => onExport(epub: false)),
-                  AppButton(label: '导出 EPUB', icon: Icons.menu_book_outlined, onPressed: () => onExport(epub: true)),
-                ],
-              ),
-              if (off != null && off.state == OfflineState.done && off.failed > 0)
-                Padding(
-                  padding: const EdgeInsets.only(top: 10),
-                  child: Text('${off.failed} 章没取到正文（多半是付费章节），其余已保存在本地',
-                      style: TextStyle(fontSize: 11.5, color: c.textSecondary)),
-                ),
-              if (off != null && off.state == OfflineState.error && off.error.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 10),
-                  child: Text(off.error, style: TextStyle(fontSize: 11.5, color: c.danger)),
-                ),
-            ],
+    final meta = [
+      if (book.author.isNotEmpty) book.author,
+      if (book.category.isNotEmpty) book.category,
+      if (book.wordCount > 0) '${(book.wordCount / 10000).toStringAsFixed(1)} 万字',
+      book.status,
+    ];
+    return Padding(
+      padding: const EdgeInsets.only(top: 4, bottom: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 150,
+            height: 216,
+            child: DecoratedBox(
+              decoration: BoxDecoration(borderRadius: BorderRadius.circular(Radiuses.sm), boxShadow: c.shadowMd),
+              child: CoverSheen(child: BookCover(url: book.cover, title: book.title, author: book.author)),
+            ),
           ),
-        ),
-      ],
+          const SizedBox(width: 24),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  book.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: serifStyle(size: 27, weight: FontWeight.w600, color: c.textPrimary, letterSpacing: 0.5, height: 1.3),
+                ),
+                const SizedBox(height: 9),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 5,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    for (var i = 0; i < meta.length; i++) ...[
+                      if (i > 0)
+                        Container(width: 2.5, height: 2.5, decoration: BoxDecoration(color: c.textTertiary, shape: BoxShape.circle)),
+                      Text(meta[i], style: uiStyle(size: 12, color: c.textSecondary)),
+                    ],
+                  ],
+                ),
+                if (book.latestChapter.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Text('最新', style: eyebrowStyle(c.accent)),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          book.latestChapter,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: uiStyle(size: 11.5, color: c.textTertiary),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 14),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 720),
+                  child: Text(
+                    book.description.isEmpty ? '暂无简介' : book.description,
+                    maxLines: 4,
+                    overflow: TextOverflow.ellipsis,
+                    style: uiStyle(size: 12.5, height: 1.85, color: c.textSecondary),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    AppButton(label: '开始阅读', kind: AppButtonKind.primary, icon: Icons.play_arrow_rounded, onPressed: onRead),
+                    AppButton(label: inShelf ? '移出书架' : '加入书架', onPressed: onToggleShelf),
+                    _OfflineButton(item: off, busy: busy, onTap: onToggleOffline, onDelete: onDeleteOffline),
+                    AppButton(label: '导出 TXT', icon: Icons.description_outlined, onPressed: () => onExport(epub: false)),
+                    AppButton(label: '导出 EPUB', icon: Icons.menu_book_outlined, onPressed: () => onExport(epub: true)),
+                  ],
+                ),
+                if (off != null && off.state == OfflineState.done && off.failed > 0)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Text('${off.failed} 章没取到正文（多半是付费章节），其余已保存在本地',
+                        style: uiStyle(size: 11.5, color: c.textTertiary)),
+                  ),
+                if (off != null && off.state == OfflineState.error && off.error.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Text(off.error, style: uiStyle(size: 11.5, color: c.danger)),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
-
-  Widget _meta(String text, AppColors c) => Text(text, style: TextStyle(fontSize: 12.5, color: c.textSecondary));
 }
 
 class _OfflineButton extends StatelessWidget {
@@ -444,10 +491,11 @@ class _OfflineButton extends StatelessWidget {
 }
 
 class _ChapterRow extends StatefulWidget {
-  const _ChapterRow({required this.chapter, required this.onTap});
+  const _ChapterRow({required this.chapter, required this.onTap, this.index = 0});
 
   final Chapter chapter;
   final VoidCallback onTap;
+  final int index;
 
   @override
   State<_ChapterRow> createState() => _ChapterRowState();
@@ -465,29 +513,36 @@ class _ChapterRowState extends State<_ChapterRow> {
       onExit: (_) => setState(() => _hover = false),
       child: GestureDetector(
         onTap: widget.onTap,
-        child: Container(
-          height: 40,
-          margin: const EdgeInsets.symmetric(horizontal: 24),
-          padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          padding: const EdgeInsets.symmetric(horizontal: 10),
           decoration: BoxDecoration(
-            color: _hover ? c.hover : Colors.transparent,
-            border: Border(bottom: BorderSide(color: c.border.withValues(alpha: 0.6))),
+            color: _hover ? c.bgCard : Colors.transparent,
+            borderRadius: BorderRadius.circular(Radiuses.sm),
+            boxShadow: _hover ? c.shadowSm : null,
           ),
           child: Row(
             children: [
+              SizedBox(
+                width: 26,
+                child: Text(
+                  widget.index > 0 ? '${widget.index}' : '',
+                  style: monoStyle(size: 9.5, color: c.textTertiary),
+                ),
+              ),
               Expanded(
                 child: Text(
                   widget.chapter.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12.5, color: _hover ? c.textPrimary : c.textSecondary),
+                  style: uiStyle(size: 12.5, color: _hover ? c.textPrimary : c.textSecondary),
                 ),
               ),
               if (widget.chapter.isVip)
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
                   decoration: BoxDecoration(color: c.accentSoft, borderRadius: BorderRadius.circular(3)),
-                  child: Text('VIP', style: TextStyle(fontSize: 9, color: c.accent, fontWeight: FontWeight.w600)),
+                  child: Text('VIP', style: uiStyle(size: 8.5, weight: FontWeight.w700, color: c.accent)),
                 ),
             ],
           ),

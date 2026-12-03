@@ -14,8 +14,11 @@ Future<void> showAboutDialogBox(BuildContext context) async {
     builder: (context) {
       final c = context.colors;
       return Dialog(
-        backgroundColor: c.bgPrimary,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        backgroundColor: c.bgCard,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: c.border),
+        ),
         child: SizedBox(
           width: 480,
           child: Padding(
@@ -29,7 +32,11 @@ Future<void> showAboutDialogBox(BuildContext context) async {
                     Container(
                       width: 44,
                       height: 44,
-                      decoration: BoxDecoration(color: c.accent, borderRadius: BorderRadius.circular(12)),
+                      decoration: BoxDecoration(
+                        gradient: c.accentGradient,
+                        borderRadius: BorderRadius.circular(12),
+                        boxShadow: [BoxShadow(color: c.accent.withValues(alpha: 0.3), blurRadius: 12, offset: const Offset(0, 4))],
+                      ),
                       alignment: Alignment.center,
                       child: Text('番', style: serifStyle(size: 22, color: c.onAccent)),
                     ),
@@ -89,7 +96,7 @@ Widget _section(String title, AppColors c, List<(String, String, String)> links)
   return Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text(title, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: c.textPrimary)),
+      Text(title, style: serifStyle(size: 13, weight: FontWeight.w600, color: c.textPrimary)),
       const SizedBox(height: 6),
       for (final l in links)
         Padding(

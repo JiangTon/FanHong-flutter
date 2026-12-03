@@ -129,16 +129,19 @@ class _LoginDialogState extends State<_LoginDialog> {
     final c = context.colors;
     final expired = _status == 'expired';
     return Dialog(
-      backgroundColor: c.bgPrimary,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      backgroundColor: c.bgCard,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: c.border),
+      ),
       child: SizedBox(
         width: 380,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(28, 24, 28, 24),
+          padding: const EdgeInsets.fromLTRB(28, 26, 28, 24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text('登录番茄账号', style: serifStyle(size: 18, weight: FontWeight.w600, color: c.textPrimary)),
+              Text('登录番茄账号', style: serifStyle(size: 19, weight: FontWeight.w600, color: c.textPrimary)),
               const SizedBox(height: 6),
               Text(
                 '登录后同步云书架、阅读历史与进度，也能发段评',
@@ -150,8 +153,9 @@ class _LoginDialogState extends State<_LoginDialog> {
                 height: 196,
                 decoration: BoxDecoration(
                   color: Colors.white,
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(14),
                   border: Border.all(color: c.border),
+                  boxShadow: c.shadowSm,
                 ),
                 clipBehavior: Clip.antiAlias,
                 child: _loading

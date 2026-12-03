@@ -1,0 +1,1277 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>番茄故事 · 界面提案</title>
+<style>
+/* ============================================================
+   设计令牌：在原有「暖象牙 + 陶土橙」的基础上做两件事
+   1) 卡片由「比背景更深的色块」改为「比背景更亮的纸面 + 极轻阴影」
+   2) 文本层级拆成 4 档（主/次/弱/禁用），间距统一到 4 的倍数
+   ============================================================ */
+:root {
+  --bg: #FAF9F5;
+  --bg-2: #F4F2EB;
+  --surface: #FFFDF9;
+  --surface-2: #F7F5EE;
+  --text: #2E2A20;
+  --text-2: #6F6C61;
+  --text-3: #9B988D;
+  --accent: #C96442;
+  --accent-2: #E08B6A;
+  --accent-soft: rgba(201, 100, 66, 0.10);
+  --accent-soft-2: rgba(201, 100, 66, 0.18);
+  --line: rgba(61, 57, 41, 0.09);
+  --line-strong: rgba(61, 57, 41, 0.16);
+  --shadow-sm: 0 1px 2px rgba(61, 57, 41, 0.05), 0 2px 8px rgba(61, 57, 41, 0.04);
+  --shadow-md: 0 2px 6px rgba(61, 57, 41, 0.06), 0 12px 32px rgba(61, 57, 41, 0.09);
+  --shadow-lg: 0 8px 20px rgba(61, 57, 41, 0.10), 0 32px 64px rgba(61, 57, 41, 0.14);
+  --radius-sm: 8px;
+  --radius: 12px;
+  --radius-lg: 18px;
+  --radius-xl: 24px;
+  --sans: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "Segoe UI", system-ui, sans-serif;
+  --serif: "Songti SC", "SimSun", "Noto Serif CJK SC", Georgia, serif;
+  --mono: "Cascadia Code", Consolas, "SF Mono", monospace;
+}
+
+[data-theme="dark"] {
+  --bg: #1B1A18;
+  --bg-2: #211F1D;
+  --surface: #262420;
+  --surface-2: #2E2B26;
+  --text: #EFECE2;
+  --text-2: #A8A49A;
+  --text-3: #7C786F;
+  --accent: #D97757;
+  --accent-2: #E79B7C;
+  --accent-soft: rgba(217, 119, 87, 0.16);
+  --accent-soft-2: rgba(217, 119, 87, 0.26);
+  --line: rgba(255, 255, 255, 0.075);
+  --line-strong: rgba(255, 255, 255, 0.14);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 4px 10px rgba(0, 0, 0, 0.35), 0 16px 40px rgba(0, 0, 0, 0.35);
+  --shadow-lg: 0 10px 24px rgba(0, 0, 0, 0.45), 0 40px 80px rgba(0, 0, 0, 0.5);
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: #EFEDE6;
+  color: var(--text);
+  font-family: var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+[data-theme="dark"] body { background: #131211; }
+
+/* ---------- 提案页外壳 ---------- */
+.stage {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr) 320px;
+  min-height: 100vh;
+}
+.rail {
+  padding: 22px 16px;
+  border-right: 1px solid rgba(0,0,0,.06);
+  display: flex; flex-direction: column; gap: 22px;
+  background: rgba(255,255,255,.5);
+  backdrop-filter: blur(12px);
+  position: sticky; top: 0; height: 100vh;
+}
+[data-theme="dark"] .rail { background: rgba(30,29,27,.7); border-color: rgba(255,255,255,.06); }
+.rail-brand { display: flex; align-items: center; gap: 10px; }
+.tomato {
+  width: 26px; height: 26px; border-radius: 9px; flex: none;
+  background: radial-gradient(circle at 32% 28%, #F0956F, var(--accent) 62%, #A84C31);
+  box-shadow: inset 0 -2px 4px rgba(0,0,0,.18), 0 2px 6px rgba(201,100,66,.35);
+  position: relative;
+}
+.tomato::after {
+  content: ""; position: absolute; left: 50%; top: -2px; width: 8px; height: 6px;
+  transform: translateX(-50%);
+  background: #6E8B57; border-radius: 0 60% 0 60%;
+}
+.rail-brand b { font-size: 13.5px; letter-spacing: .01em; }
+.rail-brand span { display: block; font-size: 10.5px; color: var(--text-3); margin-top: 2px; letter-spacing: .04em; }
+.rail h6 {
+  margin: 0 0 8px 8px; font-size: 10px; font-weight: 600; letter-spacing: .12em;
+  color: var(--text-3); text-transform: uppercase;
+}
+.rail nav { display: flex; flex-direction: column; gap: 2px; }
+.rail button {
+  appearance: none; border: 0; background: transparent; cursor: pointer;
+  font-family: inherit; font-size: 13px; color: var(--text-2);
+  text-align: left; padding: 9px 10px; border-radius: 9px;
+  display: flex; align-items: center; gap: 9px; transition: background .15s, color .15s;
+}
+.rail button:hover { background: rgba(0,0,0,.045); color: var(--text); }
+[data-theme="dark"] .rail button:hover { background: rgba(255,255,255,.06); }
+.rail button.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.rail button svg { width: 15px; height: 15px; flex: none; opacity: .9; }
+.rail button .k { margin-left: auto; font-size: 10px; color: var(--text-3); font-family: var(--mono); }
+.rail button.on .k { color: var(--accent); }
+.rail-foot { margin-top: auto; display: flex; flex-direction: column; gap: 8px; }
+.theme-toggle {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line-strong);
+  background: var(--surface); font-size: 12px; color: var(--text-2); cursor: pointer;
+}
+.theme-toggle:hover { border-color: var(--accent); color: var(--accent); }
+
+.preview { padding: 26px 26px 40px; min-width: 0; }
+.preview-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 14px; }
+.preview-head h1 { margin: 0; font-family: var(--serif); font-size: 20px; font-weight: 600; letter-spacing: .01em; }
+.preview-head p { margin: 0; font-size: 12px; color: var(--text-3); }
+.screen-wrap { position: relative; width: 100%; }
+
+.notes {
+  border-left: 1px solid rgba(0,0,0,.06);
+  padding: 26px 22px 60px; overflow-y: auto;
+  position: sticky; top: 0; height: 100vh;
+  background: rgba(255,255,255,.42);
+}
+[data-theme="dark"] .notes { background: rgba(28,27,25,.6); border-color: rgba(255,255,255,.06); }
+.notes h2 { margin: 0 0 4px; font-size: 14px; letter-spacing: .02em; }
+.notes .sub { font-size: 11.5px; color: var(--text-3); margin-bottom: 16px; line-height: 1.6; }
+.notes ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px; }
+.notes li { font-size: 12px; line-height: 1.75; color: var(--text-2); padding-left: 16px; position: relative; }
+.notes li::before {
+  content: ""; position: absolute; left: 0; top: 7px; width: 5px; height: 5px;
+  border-radius: 50%; background: var(--accent); opacity: .7;
+}
+.notes li b { color: var(--text); font-weight: 600; }
+.notes .divider { height: 1px; background: var(--line); margin: 18px 0; }
+
+/* ============================================================
+   窗口与应用外壳
+   ============================================================ */
+.window {
+  width: 1280px; height: 800px; transform-origin: top left;
+  border-radius: 14px; overflow: hidden;
+  background: var(--bg);
+  box-shadow: 0 1px 1px rgba(0,0,0,.06), 0 24px 60px rgba(30,26,20,.22), 0 60px 120px rgba(30,26,20,.16);
+  display: flex; flex-direction: column;
+  border: 1px solid rgba(0,0,0,.08);
+}
+.titlebar {
+  height: 40px; flex: none; display: flex; align-items: center;
+  padding: 0 14px; gap: 10px;
+  background: var(--bg-2); border-bottom: 1px solid var(--line);
+  user-select: none;
+}
+.dots { display: flex; gap: 7px; }
+.dots i { width: 11px; height: 11px; border-radius: 50%; display: block; opacity: .85; }
+.dots i:nth-child(1) { background: #E3705C; }
+.dots i:nth-child(2) { background: #E0AF5A; }
+.dots i:nth-child(3) { background: #85B569; }
+.titlebar .t { font-size: 11.5px; color: var(--text-3); letter-spacing: .02em; }
+.win-ctrls { margin-left: auto; display: flex; gap: 2px; }
+.win-ctrls b {
+  width: 30px; height: 26px; border-radius: 6px; display: grid; place-items: center;
+  color: var(--text-3); font-weight: 400; font-size: 12px;
+}
+.win-ctrls b:hover { background: rgba(0,0,0,.06); }
+
+.app { flex: 1; display: flex; min-height: 0; background: var(--bg); }
+
+/* ---------- 应用内左侧栏 ---------- */
+.sb {
+  width: 232px; flex: none; padding: 16px 14px 14px;
+  border-right: 1px solid var(--line);
+  display: flex; flex-direction: column; gap: 4px;
+  background: linear-gradient(180deg, var(--bg) 0%, var(--bg-2) 100%);
+}
+.sb-brand { display: flex; align-items: center; gap: 9px; padding: 4px 8px 18px; }
+.sb-brand b { font-family: var(--serif); font-size: 15px; font-weight: 600; letter-spacing: .02em; }
+.sb-item {
+  display: flex; align-items: center; gap: 11px; padding: 9px 10px; border-radius: 10px;
+  font-size: 13.5px; color: var(--text-2); cursor: pointer; position: relative;
+  transition: background .16s, color .16s;
+}
+.sb-item svg { width: 17px; height: 17px; flex: none; }
+.sb-item:hover { background: rgba(0,0,0,.045); color: var(--text); }
+[data-theme="dark"] .sb-item:hover { background: rgba(255,255,255,.05); }
+.sb-item.on { background: var(--surface); color: var(--accent); font-weight: 600; box-shadow: var(--shadow-sm); }
+.sb-item.on::before {
+  content: ""; position: absolute; left: -14px; top: 50%; transform: translateY(-50%);
+  width: 3px; height: 18px; border-radius: 0 3px 3px 0; background: var(--accent);
+}
+.sb-item .badge {
+  margin-left: auto; font-size: 10px; padding: 1px 6px; border-radius: 20px;
+  background: var(--accent); color: #fff; font-weight: 600;
+}
+.sb-sep { height: 1px; background: var(--line); margin: 12px 6px; }
+.sb-bottom { margin-top: auto; display: flex; flex-direction: column; gap: 6px; }
+.sb-account {
+  display: flex; align-items: center; gap: 9px; padding: 9px 10px;
+  border-radius: 10px; border: 1px dashed var(--line-strong);
+  font-size: 12px; color: var(--text-2); cursor: pointer;
+}
+.sb-account:hover { border-color: var(--accent); color: var(--accent); }
+.sb-account .av {
+  width: 22px; height: 22px; border-radius: 50%; flex: none;
+  background: var(--surface-2); display: grid; place-items: center;
+  border: 1px solid var(--line);
+}
+.sb-tools { display: flex; gap: 4px; padding: 0 4px; }
+.sb-tools .t {
+  width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center;
+  color: var(--text-3); cursor: pointer;
+}
+.sb-tools .t:hover { background: rgba(0,0,0,.05); color: var(--text); }
+
+/* ---------- 页面通用 ---------- */
+.page { flex: 1; min-width: 0; overflow: hidden; display: flex; flex-direction: column; }
+.page-head {
+  display: flex; align-items: center; gap: 14px;
+  padding: 22px 32px 14px; flex: none;
+}
+.page-head h1 {
+  margin: 0; font-family: var(--serif); font-size: 26px; font-weight: 600;
+  letter-spacing: .02em;
+}
+.page-head .sub { font-size: 12px; color: var(--text-3); margin-top: 4px; }
+.page-body { flex: 1; overflow: hidden; padding: 0 32px 28px; }
+.spacer { flex: 1; }
+
+/* 命令栏 */
+.cmdk {
+  display: flex; align-items: center; gap: 9px; height: 34px; padding: 0 12px;
+  border-radius: 10px; background: var(--surface); border: 1px solid var(--line);
+  color: var(--text-3); font-size: 12.5px; min-width: 230px; box-shadow: var(--shadow-sm);
+}
+.cmdk kbd {
+  font-family: var(--mono); font-size: 10px; padding: 2px 5px; border-radius: 4px;
+  background: var(--bg-2); border: 1px solid var(--line); color: var(--text-3);
+  margin-left: auto;
+}
+
+/* 按钮 */
+.btn {
+  display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 15px;
+  border-radius: 9px; font-size: 12.5px; font-weight: 500; cursor: pointer;
+  border: 1px solid var(--line-strong); background: var(--surface); color: var(--text);
+  box-shadow: var(--shadow-sm); transition: transform .12s, box-shadow .12s, border-color .12s;
+}
+.btn:hover { transform: translateY(-1px); box-shadow: var(--shadow-md); }
+.btn.primary {
+  background: linear-gradient(180deg, var(--accent-2), var(--accent));
+  border-color: transparent; color: #fff;
+  box-shadow: 0 1px 2px rgba(168,76,49,.3), 0 6px 16px rgba(201,100,66,.28);
+}
+.btn.ghost { background: transparent; border-color: transparent; box-shadow: none; color: var(--text-2); }
+.btn.sm { height: 28px; padding: 0 11px; font-size: 11.5px; border-radius: 8px; }
+
+/* 分段控件 */
+.seg {
+  display: inline-flex; padding: 3px; gap: 2px; border-radius: 10px;
+  background: var(--surface-2); border: 1px solid var(--line);
+}
+.seg span {
+  padding: 6px 13px; border-radius: 7px; font-size: 12px; color: var(--text-2); cursor: pointer;
+  transition: background .15s, color .15s, box-shadow .15s;
+}
+.seg span.on {
+  background: var(--surface); color: var(--text); font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0,0,0,.07);
+}
+
+/* 胶囊 chip */
+.chips { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
+.chip {
+  padding: 5px 12px; border-radius: 20px; font-size: 12px; cursor: pointer;
+  background: var(--surface); border: 1px solid var(--line); color: var(--text-2);
+  transition: all .15s;
+}
+.chip:hover { border-color: var(--line-strong); color: var(--text); }
+.chip.on { background: var(--accent-soft); border-color: transparent; color: var(--accent); font-weight: 600; }
+.chip.plain { background: transparent; }
+
+/* 书封 */
+.cover {
+  position: relative; border-radius: 8px; overflow: hidden; flex: none;
+  background: var(--surface-2); box-shadow: 0 1px 2px rgba(0,0,0,.10), 0 6px 14px rgba(30,26,20,.12);
+}
+.cover::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(105deg, rgba(255,255,255,.28) 0%, rgba(255,255,255,0) 26%, rgba(0,0,0,.10) 100%);
+  pointer-events: none;
+}
+.cover .ct {
+  position: absolute; inset: 0; padding: 12px 9px; display: flex; flex-direction: column;
+  justify-content: space-between; color: #fff; text-shadow: 0 1px 6px rgba(0,0,0,.35);
+}
+.cover .ct b { font-family: var(--serif); font-size: 12.5px; font-weight: 600; line-height: 1.45; letter-spacing: .04em; }
+.cover .ct i { font-style: normal; font-size: 8.5px; opacity: .82; letter-spacing: .08em; }
+.g1 { background: linear-gradient(155deg, #3E5A6B, #1E2C36); }
+.g2 { background: linear-gradient(155deg, #8E5A3C, #43281C); }
+.g3 { background: linear-gradient(155deg, #4F6B4A, #22301F); }
+.g4 { background: linear-gradient(155deg, #6B5478, #2C2233); }
+.g5 { background: linear-gradient(155deg, #A56B4B, #5A3423); }
+.g6 { background: linear-gradient(155deg, #3B4C63, #1B2430); }
+.g7 { background: linear-gradient(155deg, #7A6A4E, #382F22); }
+.g8 { background: linear-gradient(155deg, #5C4A52, #2A2026); }
+
+/* 书卡网格 */
+.grid { display: grid; gap: 20px 18px; }
+.book { cursor: pointer; }
+.book .cover { width: 100%; aspect-ratio: 2 / 3; transition: transform .18s, box-shadow .18s; }
+.book:hover .cover { transform: translateY(-3px); box-shadow: 0 4px 8px rgba(0,0,0,.12), 0 18px 34px rgba(30,26,20,.2); }
+.book .bt {
+  margin-top: 9px; font-size: 12.5px; font-weight: 500; color: var(--text);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.book .ba { margin-top: 3px; font-size: 11px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.book .rank {
+  position: absolute; left: 0; top: 0; z-index: 2;
+  padding: 2px 7px; border-radius: 8px 0 8px 0; font-size: 10px; font-weight: 700;
+  background: rgba(0,0,0,.55); color: #fff; backdrop-filter: blur(4px);
+}
+.book .rank.top { background: linear-gradient(135deg, var(--accent-2), var(--accent)); }
+
+/* ============================================================
+   发现页
+   ============================================================ */
+.hero {
+  position: relative; border-radius: var(--radius-lg); overflow: hidden;
+  height: 192px; display: flex; align-items: center; gap: 26px; padding: 0 32px;
+  background:
+    radial-gradient(120% 140% at 88% 12%, rgba(201,100,66,.22), transparent 60%),
+    linear-gradient(120deg, #EFE7DA 0%, #F7F2E8 48%, #EDE4D6 100%);
+  border: 1px solid var(--line);
+}
+[data-theme="dark"] .hero {
+  background:
+    radial-gradient(120% 140% at 88% 12%, rgba(217,119,87,.26), transparent 60%),
+    linear-gradient(120deg, #2A2622 0%, #24211D 50%, #2C2723 100%);
+}
+.hero .txt { min-width: 0; flex: 1; }
+.hero .eyebrow {
+  display: inline-flex; align-items: center; gap: 6px; font-size: 10.5px; font-weight: 600;
+  letter-spacing: .14em; color: var(--accent); text-transform: uppercase; margin-bottom: 10px;
+}
+.hero .eyebrow::before { content: ""; width: 14px; height: 1px; background: var(--accent); }
+.hero h2 {
+  margin: 0 0 8px; font-family: var(--serif); font-size: 30px; font-weight: 600;
+  letter-spacing: .04em; line-height: 1.25;
+}
+.hero p { margin: 0 0 18px; font-size: 12.5px; line-height: 1.8; color: var(--text-2); max-width: 460px; }
+.hero .acts { display: flex; gap: 10px; align-items: center; }
+.hero .meta { font-size: 11px; color: var(--text-3); margin-left: 4px; }
+.hero .art { position: relative; width: 210px; height: 168px; flex: none; }
+.hero .art .cover { position: absolute; }
+.hero .art .a { width: 104px; height: 152px; right: 46px; top: 6px; transform: rotate(-4deg); z-index: 2; }
+.hero .art .b { width: 92px; height: 136px; right: 6px; top: 22px; transform: rotate(6deg); opacity: .92; }
+.hero .art .glow {
+  position: absolute; inset: -30px; background: radial-gradient(circle at 60% 50%, rgba(201,100,66,.28), transparent 62%);
+}
+
+.sec-head { display: flex; align-items: center; gap: 12px; margin: 26px 0 14px; }
+.sec-head h3 {
+  margin: 0; font-family: var(--serif); font-size: 17px; font-weight: 600; letter-spacing: .02em;
+}
+.sec-head .count { font-size: 11px; color: var(--text-3); }
+
+/* ============================================================
+   书架
+   ============================================================ */
+.shelf-hero {
+  display: flex; gap: 20px; padding: 16px; border-radius: var(--radius-lg);
+  background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-sm);
+  align-items: center;
+}
+.shelf-hero .cover { width: 78px; height: 112px; }
+.shelf-hero .info { flex: 1; min-width: 0; }
+.shelf-hero .info .lb { font-size: 10.5px; letter-spacing: .1em; color: var(--accent); font-weight: 600; }
+.shelf-hero .info h4 { margin: 6px 0 4px; font-family: var(--serif); font-size: 19px; font-weight: 600; }
+.shelf-hero .info p { margin: 0; font-size: 11.5px; color: var(--text-3); }
+.progress { margin-top: 14px; display: flex; align-items: center; gap: 12px; }
+.bar { flex: 1; height: 4px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
+.bar i { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, var(--accent-2), var(--accent)); }
+.progress span { font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+
+/* ============================================================
+   阅读器
+   ============================================================ */
+.reader { flex: 1; position: relative; display: flex; background: #F7F4EC; }
+[data-theme="dark"] .reader { background: #1E1C19; }
+.reader[data-reader="night"] { background: #1A1917; }
+.reader .paper {
+  flex: 1; overflow: hidden; padding: 74px 0 96px;
+  display: flex; justify-content: center;
+}
+.reader .measure { width: 620px; }
+.reader .chapter-no {
+  font-size: 10.5px; letter-spacing: .18em; color: var(--text-3); text-align: center; margin-bottom: 14px;
+  text-transform: uppercase;
+}
+.reader h2 {
+  margin: 0 0 30px; font-family: var(--serif); font-size: 25px; font-weight: 600;
+  text-align: center; letter-spacing: .06em;
+}
+.reader p {
+  margin: 0 0 19px; font-family: var(--serif); font-size: 16.5px; line-height: 2.05;
+  color: #3A362B; text-align: justify; text-indent: 2em;
+}
+[data-theme="dark"] .reader p { color: #D8D4C8; }
+.reader p.lit {
+  text-indent: 2em; margin: 0 -10px 19px; padding: 2px 10px; border-radius: 6px;
+  background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent);
+}
+.reader-top {
+  position: absolute; left: 50%; top: 16px; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 4px; padding: 6px 8px;
+  background: rgba(255,253,249,.82); border: 1px solid var(--line);
+  border-radius: 12px; box-shadow: var(--shadow-md); backdrop-filter: blur(14px);
+}
+[data-theme="dark"] .reader-top { background: rgba(38,36,32,.86); }
+.rbtn {
+  height: 30px; min-width: 30px; padding: 0 9px; border-radius: 8px; border: 0; background: transparent;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  color: var(--text-2); font-size: 12px; font-family: inherit; cursor: pointer;
+}
+.rbtn:hover { background: rgba(0,0,0,.06); color: var(--text); }
+[data-theme="dark"] .rbtn:hover { background: rgba(255,255,255,.08); }
+.rbtn.on { color: var(--accent); background: var(--accent-soft); }
+.reader-top .sep { width: 1px; height: 16px; background: var(--line); margin: 0 4px; }
+.reader-top .title { font-size: 12px; color: var(--text-3); padding: 0 10px; max-width: 200px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.audiobar {
+  position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%);
+  width: 560px; display: flex; align-items: center; gap: 10px; padding: 9px 12px;
+  border-radius: 16px; background: rgba(255,253,249,.9); border: 1px solid var(--line);
+  box-shadow: var(--shadow-lg); backdrop-filter: blur(16px);
+}
+[data-theme="dark"] .audiobar { background: rgba(40,37,33,.92); }
+.audiobar .play {
+  width: 38px; height: 38px; border-radius: 50%; flex: none; display: grid; place-items: center;
+  background: linear-gradient(180deg, var(--accent-2), var(--accent)); color: #fff;
+  box-shadow: 0 2px 6px rgba(168,76,49,.35);
+}
+.audiobar .meta { flex: 1; min-width: 96px; }
+.audiobar .meta b { display: block; font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.audiobar .meta span { font-size: 10.5px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.wave { display: flex; align-items: flex-end; gap: 2px; height: 18px; opacity: .75; }
+.wave i { width: 2px; border-radius: 2px; background: var(--accent); animation: w 1.1s ease-in-out infinite; }
+.wave i:nth-child(2n) { animation-delay: .18s; }
+.wave i:nth-child(3n) { animation-delay: .32s; }
+@keyframes w { 0%,100% { height: 5px; } 50% { height: 16px; } }
+.reader-progress {
+  position: absolute; right: 26px; bottom: 26px; display: flex; align-items: center; gap: 9px;
+  font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums;
+}
+.ring { width: 26px; height: 26px; transform: rotate(-90deg); }
+.ring circle { fill: none; stroke-width: 2.5; }
+.ring .bg { stroke: var(--line-strong); }
+.ring .fg { stroke: var(--accent); stroke-linecap: round; }
+
+/* ============================================================
+   搜索 / 短剧 / 设置
+   ============================================================ */
+.searchbox {
+  display: flex; align-items: center; gap: 12px; height: 52px; padding: 0 18px;
+  border-radius: 14px; background: var(--surface); border: 1px solid var(--accent);
+  box-shadow: 0 0 0 4px var(--accent-soft), var(--shadow-md);
+}
+.searchbox input {
+  flex: 1; border: 0; background: transparent; outline: none; font-family: inherit;
+  font-size: 15px; color: var(--text); letter-spacing: .01em;
+}
+.searchbox .caret { width: 1.5px; height: 18px; background: var(--accent); animation: blink 1s step-end infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.tip-row { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--text-3); margin-top: 10px; }
+.hot-list { display: flex; flex-direction: column; gap: 2px; }
+.hot-item {
+  display: flex; align-items: center; gap: 12px; padding: 9px 10px; border-radius: 9px;
+  font-size: 12.5px; cursor: pointer;
+}
+.hot-item:hover { background: rgba(0,0,0,.035); }
+.hot-item .n {
+  width: 18px; font-family: var(--mono); font-size: 11px; color: var(--text-3); text-align: center;
+}
+.hot-item .n.hot { color: var(--accent); font-weight: 700; }
+.hot-item .tag { margin-left: auto; font-size: 10px; color: var(--text-3); }
+
+.drama-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 16px; }
+.drama { cursor: pointer; }
+.drama .cover { width: 100%; aspect-ratio: 9 / 16; }
+.drama .cover .play-icon {
+  position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; transition: opacity .18s;
+  background: rgba(0,0,0,.28);
+}
+.drama:hover .cover .play-icon { opacity: 1; }
+.drama .bt { margin-top: 8px; font-size: 12px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.drama .ba { margin-top: 3px; font-size: 10.5px; color: var(--text-3); }
+.drama .eps {
+  position: absolute; right: 6px; bottom: 6px; z-index: 2; padding: 2px 6px; border-radius: 5px;
+  background: rgba(0,0,0,.6); color: #fff; font-size: 9.5px; backdrop-filter: blur(4px);
+}
+
+.settings { display: flex; gap: 26px; flex: 1; min-height: 0; padding: 0 32px 28px; }
+.settings .nav { width: 168px; flex: none; display: flex; flex-direction: column; gap: 2px; }
+.settings .nav a {
+  padding: 9px 12px; border-radius: 9px; font-size: 12.5px; color: var(--text-2);
+  text-decoration: none; cursor: pointer;
+}
+.settings .nav a:hover { background: rgba(0,0,0,.04); color: var(--text); }
+.settings .nav a.on { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: var(--shadow-sm); }
+.settings .panel { flex: 1; overflow: hidden; display: flex; flex-direction: column; gap: 14px; }
+.card {
+  padding: 16px 18px; border-radius: var(--radius); background: var(--surface);
+  border: 1px solid var(--line); box-shadow: var(--shadow-sm);
+}
+.card h4 { margin: 0 0 4px; font-size: 13px; font-weight: 600; }
+.card .desc { margin: 0 0 16px; font-size: 11.5px; color: var(--text-3); line-height: 1.7; }
+.row { display: flex; align-items: center; gap: 14px; padding: 9px 0; border-top: 1px solid var(--line); }
+.row:first-of-type { border-top: 0; }
+.row .lb { font-size: 12.5px; color: var(--text); }
+.row .hint { font-size: 11px; color: var(--text-3); margin-top: 3px; }
+.row .ctl { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.switch { width: 38px; height: 22px; border-radius: 20px; background: var(--line-strong); position: relative; cursor: pointer; }
+.switch.on { background: var(--accent); }
+.switch i {
+  position: absolute; left: 2px; top: 2px; width: 18px; height: 18px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: left .18s;
+}
+.switch.on i { left: 18px; }
+.slider { width: 160px; height: 4px; border-radius: 4px; background: var(--surface-2); position: relative; }
+.slider i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: var(--accent); }
+.slider b {
+  position: absolute; top: 50%; width: 13px; height: 13px; border-radius: 50%; background: #fff;
+  transform: translate(-50%, -50%); box-shadow: 0 1px 4px rgba(0,0,0,.3); border: 1px solid var(--line);
+}
+
+/* ---------- 设计说明 ---------- */
+.doc { flex: 1; overflow-y: auto; padding: 0 32px 24px; display: flex; gap: 24px; }
+.doc .col { flex: 1; min-width: 0; }
+.doc h3 { margin: 0 0 8px; font-family: var(--serif); font-size: 17px; font-weight: 600; }
+.doc p { margin: 0 0 10px; font-size: 12.2px; line-height: 1.8; color: var(--text-2); }
+.doc ul { margin: 0 0 18px; padding-left: 18px; }
+.doc li { font-size: 12.2px; line-height: 1.78; color: var(--text-2); margin-bottom: 3px; }
+.doc li b { color: var(--text); }
+.swatches { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 18px; }
+.sw { border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
+.sw i { display: block; height: 40px; }
+.sw span { display: block; padding: 6px 8px; font-size: 9.5px; color: var(--text-3); font-family: var(--mono); background: var(--surface); }
+.tokens { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 11.5px; color: var(--text-2); }
+.tokens code {
+  font-family: var(--mono); font-size: 10.5px; background: var(--surface-2);
+  padding: 2px 6px; border-radius: 5px; color: var(--text);
+}
+.pill-note {
+  display: inline-block; padding: 2px 8px; border-radius: 20px; background: var(--accent-soft);
+  color: var(--accent); font-size: 10.5px; font-weight: 600; margin-right: 6px;
+}
+
+/* 阅读器进入沉浸模式：侧栏让位 */
+.app.immersive .sb { display: none; }
+
+/* 只显示当前屏 */
+.toast {
+  position: fixed; left: 50%; bottom: 26px; transform: translate(-50%, 12px);
+  padding: 9px 16px; border-radius: 10px; font-size: 12px;
+  background: var(--text); color: var(--bg); opacity: 0; pointer-events: none;
+  transition: opacity .2s, transform .2s; z-index: 20; box-shadow: var(--shadow-md);
+}
+.toast.on { opacity: .95; transform: translate(-50%, 0); }
+
+.screen { display: none; height: 100%; flex: 1; min-width: 0; }
+.screen.on { display: flex; }
+
+@media (max-width: 1500px) {
+  .stage { grid-template-columns: 200px minmax(0, 1fr); }
+  .notes { display: none; }
+}
+</style>
+</head>
+<body>
+
+<div class="toast" id="toast"></div>
+
+<div class="stage">
+  <!-- ================= 设计导航 ================= -->
+  <aside class="rail">
+    <div class="rail-brand">
+      <div class="tomato"></div>
+      <div>
+        <b>番茄故事</b>
+        <span>界面提案 v1</span>
+      </div>
+    </div>
+
+    <div>
+      <h6>屏幕</h6>
+      <nav id="nav">
+        <button class="on" data-go="discover"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/></svg>发现<span class="k">1</span></button>
+        <button data-go="shelf"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H10v16H5.5A1.5 1.5 0 0 1 4 18.5z"/><path d="M14 4h4.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H14z"/></svg>书架<span class="k">2</span></button>
+        <button data-go="reader"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 5h7a3 3 0 0 1 3 3v11a2.5 2.5 0 0 0-2.5-2.5H4z"/><path d="M20 5h-3a3 3 0 0 0-3 3v11a2.5 2.5 0 0 1 2.5-2.5H20z"/></svg>阅读器<span class="k">3</span></button>
+        <button data-go="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>搜索<span class="k">4</span></button>
+        <button data-go="drama"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M10 9.5l5 2.5-5 2.5z"/></svg>短剧<span class="k">5</span></button>
+        <button data-go="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M18.4 5.6l-1.8 1.8M7.4 16.6l-1.8 1.8"/></svg>设置<span class="k">6</span></button>
+        <button data-go="doc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></svg>设计说明<span class="k">7</span></button>
+      </nav>
+    </div>
+
+    <div class="rail-foot">
+      <button class="theme-toggle" id="themeBtn">
+        <span id="themeLabel">切换深色</span>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/></svg>
+      </button>
+      <div style="font-size:10.5px;color:var(--text-3);line-height:1.7;padding:0 2px;">
+        概念稿，非最终实现。窗口内的界面按 1280×800 设计。
+      </div>
+    </div>
+  </aside>
+
+  <!-- ================= 预览区 ================= -->
+  <main class="preview">
+    <div class="preview-head">
+      <h1 id="screenTitle">发现</h1>
+      <p id="screenSub">编辑推荐 + 榜单分类，信息密度可切换</p>
+    </div>
+
+    <div class="screen-wrap" id="wrap">
+      <div class="window" id="win">
+        <!-- 标题栏 -->
+        <div class="titlebar">
+          <div class="dots"><i></i><i></i><i></i></div>
+          <div class="t">番茄故事</div>
+          <div class="win-ctrls"><b>—</b><b>▢</b><b>✕</b></div>
+        </div>
+
+        <div class="app">
+          <!-- 共用侧栏 -->
+          <aside class="sb" id="sb">
+            <div class="sb-brand">
+              <div class="tomato" style="width:22px;height:22px;border-radius:8px"></div>
+              <b>番茄故事</b>
+            </div>
+            <div class="sb-item on" data-nav="discover"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/></svg>发现</div>
+            <div class="sb-item" data-nav="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>搜索</div>
+            <div class="sb-item" data-nav="drama"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M10 9.5l5 2.5-5 2.5z"/></svg>短剧</div>
+            <div class="sb-item" data-nav="shelf"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H10v16H5.5A1.5 1.5 0 0 1 4 18.5z"/><path d="M14 4h4.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H14z"/></svg>书架<span class="badge">3</span></div>
+            <div class="sb-item" data-nav="downloads"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 4v11m0 0 4-4m-4 4-4-4"/><path d="M5 19h14"/></svg>下载</div>
+
+            <div class="sb-sep"></div>
+
+            <div class="sb-bottom">
+              <div class="sb-account">
+                <span class="av"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="3.2"/><path d="M5 20c0-3.5 3-5.5 7-5.5s7 2 7 5.5"/></svg></span>
+                登录番茄账号
+              </div>
+              <div class="sb-tools">
+                <div class="t"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M18.4 5.6l-1.8 1.8M7.4 16.6l-1.8 1.8"/></svg></div>
+                <div class="t"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></svg></div>
+              </div>
+            </div>
+          </aside>
+
+          <!-- ================= 1. 发现 ================= -->
+          <section class="screen on" data-screen="discover">
+            <div class="page">
+              <div class="page-head">
+                <div>
+                  <h1>发现</h1>
+                  <div class="sub">收下今天的好故事</div>
+                </div>
+                <div class="spacer"></div>
+                <div class="cmdk">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
+                  搜索书名、作者或粘贴链接<kbd>⌘K</kbd>
+                </div>
+              </div>
+
+              <div class="page-body">
+                <div class="hero">
+                  <div class="txt">
+                    <div class="eyebrow">今日编辑推荐</div>
+                    <h2>长夜将尽时，灯还亮着</h2>
+                    <p>一个旧书店、一场下了四十年的雨，和三个不肯离开的人。编辑读完最后一页，在备忘录里只写了四个字：值得一读。</p>
+                    <div class="acts">
+                      <button class="btn primary">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>
+                        开始阅读
+                      </button>
+                      <button class="btn">加入书架</button>
+                      <span class="meta">9.2 分 · 128 万字 · 已完结</span>
+                    </div>
+                  </div>
+                  <div class="art">
+                    <div class="glow"></div>
+                    <div class="cover g5 a"><div class="ct"><b>长夜<br>将尽</b><i>沈砚 · 著</i></div></div>
+                    <div class="cover g1 b"><div class="ct"><b>雾港<br>来信</b><i>林晚</i></div></div>
+                  </div>
+                </div>
+
+                <div class="sec-head">
+                  <h3>榜单</h3>
+                  <div class="seg">
+                    <span class="on">推荐榜</span><span>完本榜</span><span>巅峰榜</span><span>新书榜</span>
+                  </div>
+                  <div class="spacer"></div>
+                  <div class="chips">
+                    <span class="chip on">全部</span>
+                    <span class="chip">男频</span>
+                    <span class="chip">女频</span>
+                  </div>
+                </div>
+
+                <div class="chips" style="margin:-4px 0 16px;">
+                  <span class="chip plain on">西方奇幻</span>
+                  <span class="chip plain">东方仙侠</span>
+                  <span class="chip plain">科幻末世</span>
+                  <span class="chip plain">都市日常</span>
+                  <span class="chip plain">都市修真</span>
+                  <span class="chip plain">历史古代</span>
+                  <span class="chip plain">悬疑灵异</span>
+                  <span class="chip plain">游戏体育</span>
+                </div>
+
+                <div class="grid" style="grid-template-columns:repeat(6,1fr);">
+                  <div class="book">
+                    <div class="cover g1"><span class="rank top">1</span><div class="ct"><b>星轨之外</b><i>陆沉</i></div></div>
+                    <div class="bt">星轨之外</div><div class="ba">陆沉 · 连载中</div>
+                  </div>
+                  <div class="book">
+                    <div class="cover g2"><span class="rank top">2</span><div class="ct"><b>山海旧事</b><i>白鹿</i></div></div>
+                    <div class="bt">山海旧事</div><div class="ba">白鹿 · 已完结</div>
+                  </div>
+                  <div class="book">
+                    <div class="cover g3"><span class="rank top">3</span><div class="ct"><b>青灯行</b><i>玄机</i></div></div>
+                    <div class="bt">青灯行</div><div class="ba">玄机 · 连载中</div>
+                  </div>
+                  <div class="book">
+                    <div class="cover g4"><span class="rank">4</span><div class="ct"><b>第七个<br>证人</b><i>周野</i></div></div>
+                    <div class="bt">第七个证人</div><div class="ba">周野 · 已完结</div>
+                  </div>
+                  <div class="book">
+                    <div class="cover g6"><span class="rank">5</span><div class="ct"><b>深海回声</b><i>南屿</i></div></div>
+                    <div class="bt">深海回声</div><div class="ba">南屿 · 连载中</div>
+                  </div>
+                  <div class="book">
+                    <div class="cover g7"><span class="rank">6</span><div class="ct"><b>春山可望</b><i>陈叙</i></div></div>
+                    <div class="bt">春山可望</div><div class="ba">陈叙 · 连载中</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- ================= 2. 书架 ================= -->
+          <section class="screen" data-screen="shelf">
+            <div class="page">
+              <div class="page-head">
+                <div>
+                  <h1>我的书架</h1>
+                  <div class="sub">12 本在读 · 3 本已完结</div>
+                </div>
+                <div class="spacer"></div>
+                <div class="seg"><span class="on">书架</span><span>历史</span><span>离线</span></div>
+                <button class="btn sm">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>
+                  已同步
+                </button>
+              </div>
+
+              <div class="page-body">
+                <div class="shelf-hero">
+                  <div class="cover g5"><div class="ct"><b>长夜<br>将尽</b><i>沈砚</i></div></div>
+                  <div class="info">
+                    <div class="lb">继续阅读</div>
+                    <h4>长夜将尽</h4>
+                    <p>第 128 章 · 灯下的第二封信</p>
+                    <div class="progress">
+                      <div class="bar"><i style="width:62%"></i></div>
+                      <span>62%</span>
+                    </div>
+                  </div>
+                  <button class="btn primary" style="height:38px;padding:0 18px;">
+                    继续
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m9 6 6 6-6 6"/></svg>
+                  </button>
+                </div>
+
+                <div class="sec-head">
+                  <h3>书架</h3>
+                  <span class="count">按最近阅读排序</span>
+                  <div class="spacer"></div>
+                  <div class="chips"><span class="chip on">全部</span><span class="chip">在读 9</span><span class="chip">已读完 3</span></div>
+                </div>
+
+                <div class="grid" style="grid-template-columns:repeat(7,1fr);">
+                  <div class="book"><div class="cover g1"><div class="ct"><b>星轨之外</b><i>陆沉</i></div></div><div class="bt">星轨之外</div><div class="ba">读至 34%</div></div>
+                  <div class="book"><div class="cover g2"><div class="ct"><b>山海旧事</b><i>白鹿</i></div></div><div class="bt">山海旧事</div><div class="ba">已读完</div></div>
+                  <div class="book"><div class="cover g3"><div class="ct"><b>青灯行</b><i>玄机</i></div></div><div class="bt">青灯行</div><div class="ba">读至 78%</div></div>
+                  <div class="book"><div class="cover g4"><div class="ct"><b>第七个<br>证人</b><i>周野</i></div></div><div class="bt">第七个证人</div><div class="ba">读至 12%</div></div>
+                  <div class="book"><div class="cover g6"><div class="ct"><b>深海回声</b><i>南屿</i></div></div><div class="bt">深海回声</div><div class="ba">读至 51%</div></div>
+                  <div class="book"><div class="cover g7"><div class="ct"><b>春山可望</b><i>陈叙</i></div></div><div class="bt">春山可望</div><div class="ba">读至 5%</div></div>
+                  <div class="book"><div class="cover g8"><div class="ct"><b>雪落无声</b><i>苏木</i></div></div><div class="bt">雪落无声</div><div class="ba">已读完</div></div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- ================= 3. 阅读器 ================= -->
+          <section class="screen" data-screen="reader">
+            <div class="reader">
+              <div class="paper">
+                <div class="measure">
+                  <div class="chapter-no">第十二章</div>
+                  <h2>灯下的第二封信</h2>
+                  <p>雨下了四十年，旧书店的门轴还是会在傍晚响一声。沈砚把最后一摞书搬上木架，指腹蹭过书脊上的灰，像抚摸一段被搁置很久的年月。</p>
+                  <p class="lit">信是从港口寄来的，邮戳模糊，只有「雾港」两个字还认得出。他拆开时，纸页发出一声轻响，像是有人在他耳边松了口气。</p>
+                  <p>“你还在等吗？”信里只写了这一句。落款是一枚指印，没有名字。他把信举到灯下，光透过纸背，映出一小片淡淡的灰。</p>
+                  <p>楼上的钟敲了七下。他忽然想起很多年前的那个下午，也是这样的雨，也是这样的灯，只是门口站着的人还没有走。</p>
+                  <p>门外有人收伞，水顺着伞骨淌下来，在地板上积成一小片。他没有回头，只是把信折好，放回那个旧铁盒里。</p>
+                </div>
+              </div>
+
+              <!-- 悬浮顶栏 -->
+              <div class="reader-top">
+                <button class="rbtn" title="返回"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m14 6-6 6 6 6"/></svg></button>
+                <button class="rbtn" title="目录"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 7h16M4 12h16M4 17h10"/></svg></button>
+                <span class="title">长夜将尽 · 第 128 章</span>
+                <span class="sep"></span>
+                <button class="rbtn" title="书签"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 4h10v16l-5-3.5L7 20z"/></svg></button>
+                <button class="rbtn" title="加入书架"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 4 2.4 5 5.6.8-4 3.9 1 5.5-5-2.6-5 2.6 1-5.5-4-3.9 5.6-.8z"/></svg></button>
+                <button class="rbtn on" title="听书"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="2.5" y="14" width="4" height="6" rx="1.6"/><rect x="17.5" y="14" width="4" height="6" rx="1.6"/></svg></button>
+                <span class="sep"></span>
+                <button class="rbtn" title="阅读设置" style="font-family:var(--serif);font-size:13px;">Aa</button>
+              </div>
+
+              <!-- 听书条 -->
+              <div class="audiobar">
+                <button class="rbtn" title="上一章"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M7 6h2v12H7zM19 6v12l-9-6z"/></svg></button>
+                <div class="play"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="5" width="3.6" height="14" rx="1.2"/><rect x="13.4" y="5" width="3.6" height="14" rx="1.2"/></svg></div>
+                <button class="rbtn" title="下一章"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M15 6h2v12h-2zM5 6v12l9-6z"/></svg></button>
+                <div class="meta">
+                  <b>灯下的第二封信</b>
+                  <span>3:12 / 8:31</span>
+                </div>
+                <div class="wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+                <button class="rbtn" style="padding:0 8px;">升级版 ▾</button>
+                <button class="rbtn" style="padding:0 8px;font-variant-numeric:tabular-nums;">1.0x ▾</button>
+                <button class="rbtn" title="关闭"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+              </div>
+
+              <div class="reader-progress">
+                <span>第 128 / 206 章</span>
+                <svg class="ring" viewBox="0 0 30 30">
+                  <circle class="bg" cx="15" cy="15" r="12.5"></circle>
+                  <circle class="fg" cx="15" cy="15" r="12.5" stroke-dasharray="78.5" stroke-dashoffset="28"></circle>
+                </svg>
+              </div>
+            </div>
+          </section>
+
+          <!-- ================= 4. 搜索 ================= -->
+          <section class="screen" data-screen="search">
+            <div class="page">
+              <div class="page-head">
+                <div>
+                  <h1>搜索</h1>
+                  <div class="sub">书名、作者、链接或书籍编号都能搜</div>
+                </div>
+                <div class="spacer"></div>
+                <div class="chips"><span class="chip on">全部</span><span class="chip">书籍</span><span class="chip">听书</span><span class="chip">短剧</span></div>
+              </div>
+
+              <div class="page-body" style="display:flex;gap:26px;">
+                <div style="flex:1;min-width:0;">
+                  <div class="searchbox">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
+                    <input value="长夜将尽" readonly />
+                    <span class="caret"></span>
+                    <kbd style="font-family:var(--mono);font-size:10px;padding:2px 6px;border:1px solid var(--line);border-radius:5px;color:var(--text-3)">ESC</kbd>
+                  </div>
+                  <div class="tip-row">
+                    <span>↑↓ 选择</span><span>·</span><span>Enter 打开</span><span>·</span><span>⌘Enter 直接开始阅读</span>
+                  </div>
+
+                  <div class="sec-head"><h3>最佳匹配</h3><span class="count">4 个结果</span></div>
+                  <div style="display:flex;gap:18px;align-items:center;padding:12px;border-radius:12px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow-sm);">
+                    <div class="cover g5" style="width:66px;height:96px;"><div class="ct"><b>长夜<br>将尽</b><i>沈砚</i></div></div>
+                    <div style="flex:1;min-width:0;">
+                      <div style="font-family:var(--serif);font-size:17px;font-weight:600;margin-bottom:5px;">长夜将尽</div>
+                      <div style="font-size:11.5px;color:var(--text-3);margin-bottom:8px;">沈砚 · 都市悬疑 · 128 万字 · 已完结</div>
+                      <div style="font-size:12px;color:var(--text-2);line-height:1.75;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">雨下了四十年，旧书店的门轴还是会在傍晚响一声。他拆开那封信时，纸页发出一声轻响……</div>
+                    </div>
+                    <div style="display:flex;flex-direction:column;gap:8px;">
+                      <button class="btn sm primary">阅读</button>
+                      <button class="btn sm">加入书架</button>
+                    </div>
+                  </div>
+
+                  <div class="sec-head"><h3>其他结果</h3></div>
+                  <div style="display:flex;gap:14px;">
+                    <div class="book" style="width:96px;"><div class="cover g2"><div class="ct"><b>长夜</b><i>沈砚</i></div></div><div class="bt">长夜</div><div class="ba">沈砚</div></div>
+                    <div class="book" style="width:96px;"><div class="cover g7"><div class="ct"><b>将尽</b><i>佚名</i></div></div><div class="bt">将尽</div><div class="ba">佚名</div></div>
+                    <div class="book" style="width:96px;"><div class="cover g3"><div class="ct"><b>长夜行</b><i>陆沉</i></div></div><div class="bt">长夜行</div><div class="ba">陆沉</div></div>
+                  </div>
+                </div>
+
+                <div style="width:300px;flex:none;border-left:1px solid var(--line);padding-left:24px;">
+                  <div class="sec-head" style="margin-top:0;"><h3 style="font-size:13px;">番茄热搜</h3></div>
+                  <div class="hot-list">
+                    <div class="hot-item"><span class="n hot">1</span>长夜将尽<span class="tag">1246 万</span></div>
+                    <div class="hot-item"><span class="n hot">2</span>星轨之外<span class="tag">1180 万</span></div>
+                    <div class="hot-item"><span class="n hot">3</span>山海旧事<span class="tag">962 万</span></div>
+                    <div class="hot-item"><span class="n">4</span>第七个证人<span class="tag">740 万</span></div>
+                    <div class="hot-item"><span class="n">5</span>青灯行<span class="tag">688 万</span></div>
+                    <div class="hot-item"><span class="n">6</span>深海回声<span class="tag">512 万</span></div>
+                  </div>
+                  <div class="sec-head"><h3 style="font-size:13px;">最近搜索</h3><div class="spacer"></div><span style="font-size:11px;color:var(--text-3);cursor:pointer">清空</span></div>
+                  <div class="chips"><span class="chip">三体</span><span class="chip">大奉打更人</span><span class="chip">沈砚</span></div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- ================= 5. 短剧 ================= -->
+          <section class="screen" data-screen="drama">
+            <div class="page">
+              <div class="page-head">
+                <div>
+                  <h1>短剧</h1>
+                  <div class="sub">一集三分钟，通勤刚好</div>
+                </div>
+                <div class="spacer"></div>
+                <div class="cmdk" style="min-width:200px;">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
+                  搜剧名、题材或主演
+                </div>
+              </div>
+
+              <div class="page-body">
+                <div class="chips" style="margin-bottom:18px;">
+                  <span class="chip on">全部</span><span class="chip">总裁</span><span class="chip">重生</span>
+                  <span class="chip">战神</span><span class="chip">甜宠</span><span class="chip">逆袭</span>
+                  <span class="chip">穿越</span><span class="chip">复仇</span><span class="chip">神医</span>
+                </div>
+
+                <div class="sec-head"><h3>正在热播</h3><span class="count">按播放量排序</span></div>
+                <div class="drama-grid">
+                  <div class="drama">
+                    <div class="cover g2"><span class="eps">全 95 集</span><div class="ct"><b>总裁是我<br>前女友</b><i>都市日常</i></div><div class="play-icon"><svg width="34" height="34" viewBox="0 0 24 24" fill="#fff"><path d="M8 5.5v13l11-6.5z"/></svg></div></div>
+                    <div class="bt">总裁是我前女友</div><div class="ba">1.2 亿次播放</div>
+                  </div>
+                  <div class="drama">
+                    <div class="cover g1"><span class="eps">全 77 集</span><div class="ct"><b>重生之<br>我在1998</b><i>重生</i></div><div class="play-icon"><svg width="34" height="34" viewBox="0 0 24 24" fill="#fff"><path d="M8 5.5v13l11-6.5z"/></svg></div></div>
+                    <div class="bt">重生之我在1998</div><div class="ba">9862 万次播放</div>
+                  </div>
+                  <div class="drama">
+                    <div class="cover g4"><span class="eps">全 60 集</span><div class="ct"><b>战神<br>归来</b><i>战神</i></div><div class="play-icon"><svg width="34" height="34" viewBox="0 0 24 24" fill="#fff"><path d="M8 5.5v13l11-6.5z"/></svg></div></div>
+                    <div class="bt">战神归来</div><div class="ba">7415 万次播放</div>
+                  </div>
+                  <div class="drama">
+                    <div class="cover g3"><span class="eps">全 88 集</span><div class="ct"><b>甜妻<br>驾到</b><i>甜宠</i></div><div class="play-icon"><svg width="34" height="34" viewBox="0 0 24 24" fill="#fff"><path d="M8 5.5v13l11-6.5z"/></svg></div></div>
+                    <div class="bt">甜妻驾到</div><div class="ba">6230 万次播放</div>
+                  </div>
+                  <div class="drama">
+                    <div class="cover g6"><span class="eps">全 109 集</span><div class="ct"><b>逆袭<br>人生</b><i>逆袭</i></div><div class="play-icon"><svg width="34" height="34" viewBox="0 0 24 24" fill="#fff"><path d="M8 5.5v13l11-6.5z"/></svg></div></div>
+                    <div class="bt">逆袭人生</div><div class="ba">5108 万次播放</div>
+                  </div>
+                  <div class="drama">
+                    <div class="cover g8"><span class="eps">全 72 集</span><div class="ct"><b>神医<br>下山</b><i>神医</i></div><div class="play-icon"><svg width="34" height="34" viewBox="0 0 24 24" fill="#fff"><path d="M8 5.5v13l11-6.5z"/></svg></div></div>
+                    <div class="bt">神医下山</div><div class="ba">4380 万次播放</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- ================= 6. 设置 ================= -->
+          <section class="screen" data-screen="settings">
+            <div class="page">
+              <div class="page-head">
+                <div>
+                  <h1>设置</h1>
+                  <div class="sub">外观、阅读、下载与数据</div>
+                </div>
+              </div>
+
+              <div class="settings">
+                <div class="nav">
+                  <a class="on">外观</a>
+                  <a>阅读排版</a>
+                  <a>下载与导出</a>
+                  <a>数据目录</a>
+                  <a>账号</a>
+                  <a>关于</a>
+                </div>
+                <div class="panel">
+                  <div class="card">
+                    <h4>主题</h4>
+                    <p class="desc">跟随系统，或手动锁定。深色使用暖炭灰，不是纯黑。</p>
+                    <div class="seg"><span class="on">跟随系统</span><span>浅色</span><span>深色</span></div>
+                  </div>
+
+                  <div class="card">
+                    <h4>阅读排版</h4>
+                    <p class="desc">正文与书名用衬线，界面用无衬线，两套字体不混用。</p>
+                    <div class="row">
+                      <div><div class="lb">字号</div><div class="hint">正文 17px</div></div>
+                      <div class="ctl"><div class="slider"><i style="width:52%"></i><b style="left:52%"></b></div><span style="font-size:11px;color:var(--text-3);width:32px;text-align:right">17</span></div>
+                    </div>
+                    <div class="row">
+                      <div><div class="lb">行距</div><div class="hint">2.05 倍</div></div>
+                      <div class="ctl"><div class="slider"><i style="width:66%"></i><b style="left:66%"></b></div><span style="font-size:11px;color:var(--text-3);width:32px;text-align:right">2.05</span></div>
+                    </div>
+                    <div class="row">
+                      <div><div class="lb">首行缩进</div><div class="hint">两字符，符合中文排版习惯</div></div>
+                      <div class="ctl"><div class="switch on"><i></i></div></div>
+                    </div>
+                  </div>
+
+                  <div class="card">
+                    <h4>听书</h4>
+                    <p class="desc">音频解密后缓存在本地，重听同一章不再下载。</p>
+                    <div class="row">
+                      <div><div class="lb">默认音色</div><div class="hint">AI 朗读 · 升级版（多角色）</div></div>
+                      <div class="ctl"><button class="btn sm">更换</button></div>
+                    </div>
+                    <div class="row">
+                      <div><div class="lb">起播倍速</div><div class="hint">1.0x</div></div>
+                      <div class="ctl"><div class="seg" style="transform:scale(.92);transform-origin:right"><span>0.75</span><span class="on">1.0</span><span>1.25</span><span>1.5</span><span>2.0</span></div></div>
+                    </div>
+                    <div class="row">
+                      <div><div class="lb">听书缓存</div><div class="hint">126 MB · 18 章</div></div>
+                      <div class="ctl"><button class="btn sm">清理</button></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- ================= 7. 设计说明 ================= -->
+          <section class="screen" data-screen="doc">
+            <div class="page">
+              <div class="page-head">
+                <div>
+                  <h1>设计说明</h1>
+                  <div class="sub">改了什么、为什么改、怎么落地</div>
+                </div>
+              </div>
+              <div class="doc">
+                <div class="col">
+                  <h3>六条原则</h3>
+                  <ul>
+                    <li><b>用留白分层，不用色块分层。</b>卡片从「比背景更深」改为「比背景更亮的纸面 + 1px 描边 + 极轻阴影」，界面立刻透气。</li>
+                    <li><b>强调色只做两件事：</b>可点击的主操作、当前状态。其余一律用中性色，陶土橙才显得贵。</li>
+                    <li><b>字分两套。</b>书名与正文用衬线（宋体），界面用无衬线；同屏不混排，阅读页更彻底。</li>
+                    <li><b>信息四档：</b>主 / 次 / 弱 / 禁用，颜色和字重同时降级，不只靠灰色。</li>
+                    <li><b>所有状态都有形：</b>空、错、载入都用固定骨架，不再出现「一片空白 + 一行小字」。</li>
+                    <li><b>键盘优先：</b>⌘K 搜索、←→ 翻章、J/K 滚动、B 书签，所有交互都有快捷键回退。</li>
+                  </ul>
+
+                  <h3>逐屏改动</h3>
+                  <ul>
+                    <li><b>发现</b>：加编辑推荐 Hero（原来一进就是榜单，没有「今天读什么」的答案）；榜单从平铺 4 行改成「分段控件 + 二级 chips」，一屏内可换维度。</li>
+                    <li><b>书架</b>：顶部加「继续阅读」大卡（进度条 + 一键继续），这是最高频动作，原来藏在列表里。</li>
+                    <li><b>阅读器</b>：顶栏改悬浮胶囊，正文不再被横栏压住；右下加进度环；听书条重做。</li>
+                    <li><b>搜索</b>：搜索框做成命令栏（聚焦发光 + 快捷键提示），右侧常驻热搜与历史。</li>
+                    <li><b>短剧</b>：9:16 竖版卡 + 集数角标 + 播放量，hover 出播放键。</li>
+                    <li><b>设置</b>：左导航 + 右卡片替代长滚动，控件统一尺寸。</li>
+                  </ul>
+                </div>
+
+                <div class="col">
+                  <h3>颜色</h3>
+                  <div class="swatches">
+                    <div class="sw"><i style="background:#FAF9F5"></i><span>bg #FAF9F5</span></div>
+                    <div class="sw"><i style="background:#FFFDF9"></i><span>surface</span></div>
+                    <div class="sw"><i style="background:#2E2A20"></i><span>text</span></div>
+                    <div class="sw"><i style="background:#C96442"></i><span>accent</span></div>
+                  </div>
+                  <p>沿用原来的暖象牙与陶土橙，只把「卡片色」从 <code style="font-family:var(--mono);font-size:11px">#E8E6DC</code> 提到接近白，并加一层 4% 的阴影。深色模式把背景压到 <code style="font-family:var(--mono);font-size:11px">#1B1A18</code>，避免纯黑发灰。</p>
+
+                  <h3>尺寸与节奏</h3>
+                  <div class="tokens">
+                    <code>4px</code><span>基础单位，所有间距取 4 的倍数</span>
+                    <code>8 / 12 / 18</code><span>圆角三档：控件 / 卡片 / 大容器</span>
+                    <code>22 / 32</code><span>页面左右留白（原 32 保留）</span>
+                    <code>1px</code><span>描边，颜色 = 文字色 9% 透明度</span>
+                    <code>13.5px</code><span>界面基准字号（原 12.5 偏小）</span>
+                    <code>2.05</code><span>正文行距，中文长文最舒服的区间</span>
+                  </div>
+
+                  <h3>落地顺序建议</h3>
+                  <ul>
+                    <li><span class="pill-note">先做</span>卡片改纸面 + 阴影、基准字号 12.5 → 13.5，两处即显著变现代。</li>
+                    <li><span class="pill-note">再做</span>侧栏胶囊选中态 + 分段控件统一，替换现在混用的 PillTab。</li>
+                    <li><span class="pill-note">最后</span>发现 Hero、书架继续阅读、阅读器悬浮顶栏，需改布局。</li>
+                  </ul>
+                  <p style="color:var(--text-3);font-size:11.5px;margin-top:10px;">纯 HTML/CSS 概念稿，无外部资源。确认方向后按令牌改 Flutter 主题逐屏落地。</p>
+                </div>
+              </div>
+            </div>
+          </section>
+
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- ================= 右侧说明 ================= -->
+  <aside class="notes" id="notes"></aside>
+</div>
+
+<script>
+const notesMap = {
+  discover: {
+    title: '发现',
+    sub: '一进页面先回答「今天读什么」，再给「还能读什么」。',
+    items: [
+      '<b>编辑推荐 Hero</b>：原来首屏直接是榜单网格，读者要先自己挑。现在顶部用一张大卡给出「今天的一本」，带一句人话推荐语、评分与字数，主按钮直接开始读。',
+      '<b>榜单收成一行</b>：推荐/完本/巅峰/新书用分段控件，性别与分类用两级 chips，一屏内完成「换榜 → 换性别 → 换分类」，不用上下滚动找。',
+      '<b>书卡密度提高</b>：6 列网格，封面 2:3，榜单前三名用强调色角标；书名下只留一行「作者 · 状态」，其余信息进详情页。',
+      '<b>全局命令栏</b>：右上角常驻 ⌘K，搜索不再是一个独立页签才能到达。'
+    ]
+  },
+  shelf: {
+    title: '书架',
+    sub: '把最高频的动作（继续读）提到最上面。',
+    items: [
+      '<b>继续阅读大卡</b>：封面 + 书名 + 「第 128 章」+ 进度条 + 继续按钮。原来这条信息藏在网格里，需要先找到那本书。',
+      '<b>三个页签保留</b>：书架 / 历史 / 离线，但要与右侧的同步状态并列，不再各占一行。',
+      '<b>进度直接写在卡下</b>：读至 34% / 已读完，替代原来的小圆点，一眼扫完。',
+      '<b>空状态</b>：居中显示，配一句「去哪里加书」，不再贴在左上角。'
+    ]
+  },
+  reader: {
+    title: '阅读器',
+    sub: '正文是主角，所有控件都要能让路。',
+    items: [
+      '<b>顶栏改胶囊</b>：原来是一条横贯全宽的栏，压住正文顶部。现在收成 560px 的浮动胶囊，鼠标不动时淡出。',
+      '<b>正文版心 620px</b>：中文单栏舒适区，行距 2.05、首行缩进 2 字、两端对齐。',
+      '<b>听书条重做</b>：波形表示「正在播」，章节名与时间同一行，音色与倍速同级可见；当前朗读段落用淡橙底 + 左侧 2px 竖线标出。',
+      '<b>进度改为环形</b>：右下角一个小环 + 「128 / 206」，比一行小字更容易余光扫到。'
+    ]
+  },
+  search: {
+    title: '搜索',
+    sub: '搜索是一个动作，不该是一个页面。',
+    items: [
+      '<b>命令栏样式</b>：聚焦时描边 + 4px 光晕，右侧提示 ESC；下方给出键盘操作说明，桌面端应该能全程不碰鼠标。',
+      '<b>最佳匹配置顶</b>：一条横向大卡（封面 + 简介 + 阅读/加书架），其余结果用小封面排一行。',
+      '<b>右侧常驻热搜与历史</b>：不用清空输入框才能看到热搜，减少一次往返。',
+      '<b>范围 chips</b>：全部 / 书籍 / 听书 / 短剧，对应接口里本来就有的 tab_type。'
+    ]
+  },
+  drama: {
+    title: '短剧',
+    sub: '竖屏内容就用竖屏的卡。',
+    items: [
+      '<b>9:16 竖版卡</b>：与剧集本身的比例一致，封面不留白边。',
+      '<b>角标信息两层</b>：右下「全 95 集」，卡下「剧名 / 播放量」，不再堆题材与出品方。',
+      '<b>hover 播放键</b>：鼠标移上去才出现，静态时不干扰浏览。',
+      '<b>题材 chips 一行</b>：总裁/重生/战神… 与搜索词一一对应，点了就是搜这个题材。'
+    ]
+  },
+  settings: {
+    title: '设置',
+    sub: '长滚动改成「左导航 + 右卡片」。',
+    items: [
+      '<b>分六个分组</b>：外观 / 阅读排版 / 下载与导出 / 数据目录 / 账号 / 关于，左侧常驻，右侧只显示当前组。',
+      '<b>控件统一</b>：滑块、开关、分段控件三件套，尺寸与圆角一致，不再一处一个样。',
+      '<b>数值可见</b>：字号、行距、倍速都把当前值写在右侧，滑完不用猜。',
+      '<b>听书缓存</b>：单独一行显示占用与清理，和「数据目录」区分开。'
+    ]
+  },
+  doc: {
+    title: '设计说明',
+    sub: '这份稿子的依据，以及可以怎么落地。',
+    items: [
+      '<b>不是重做，是收敛</b>：配色、字体、语气都保留，只调层级、间距与控件形态，改动可分批上线。',
+      '<b>三步落地</b>：先改卡片与字号（1 天），再统一控件（2 天），最后改发现/书架/阅读器结构（3-4 天）。',
+      '<b>令牌先行</b>：所有颜色与间距都在 CSS 变量里，对应 Flutter 的 AppColors 与 4px 间距体系，改主题即可全局生效。'
+    ]
+  }
+};
+
+const subs = {
+  discover: '编辑推荐 + 榜单分类，一屏内换维度',
+  shelf: '继续阅读前置，进度一眼可见',
+  reader: '悬浮控件让路，正文是主角',
+  search: '命令栏 + 常驻热搜，键盘可完成',
+  drama: '竖版卡，符合剧集比例',
+  settings: '左导航 + 右卡片，告别长滚动',
+  doc: '原则、令牌与落地顺序'
+};
+
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('on');
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('on'), 1800);
+}
+
+function go(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.dataset.screen === name));
+  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.go === name));
+  document.querySelectorAll('.app').forEach(a => a.classList.toggle('immersive', name === 'reader'));
+  document.querySelectorAll('.sb-item').forEach(b => {
+    const nav = b.dataset.nav;
+    b.classList.toggle('on', nav === name || (name === 'doc' && nav === 'discover'));
+  });
+  const n = notesMap[name];
+  document.getElementById('screenTitle').textContent = n.title;
+  document.getElementById('screenSub').textContent = subs[name] || '';
+  document.getElementById('notes').innerHTML =
+    `<h2>${n.title}</h2><div class="sub">${n.sub}</div><ul>${n.items.map(i => `<li>${i}</li>`).join('')}</ul>`;
+  // 阅读器按 Esc 回来
+  location.hash = name;
+}
+
+document.querySelectorAll('#nav button').forEach(b => b.addEventListener('click', () => go(b.dataset.go)));
+document.querySelectorAll('.sb-item').forEach(b => b.addEventListener('click', () => {
+  const nav = b.dataset.nav;
+  if (nav === 'downloads') {
+    toast('这一屏暂未画：下载中心沿用现有布局，重点在发现 / 书架 / 阅读器');
+    return;
+  }
+  go(nav);
+}));
+
+/* 主题 */
+const root = document.documentElement;
+document.getElementById('themeBtn').addEventListener('click', () => {
+  const dark = root.dataset.theme === 'dark';
+  root.dataset.theme = dark ? 'light' : 'dark';
+  document.getElementById('themeLabel').textContent = dark ? '切换深色' : '切换浅色';
+  fit();
+});
+
+/* 缩放适配 */
+const win = document.getElementById('win');
+const wrap = document.getElementById('wrap');
+function fit() {
+  const avail = wrap.clientWidth;
+  const scale = Math.min(1, avail / 1280);
+  win.style.transform = `scale(${scale})`;
+  wrap.style.height = (800 * scale) + 'px';
+}
+window.addEventListener('resize', fit);
+
+/* 数字键切换 */
+window.addEventListener('keydown', (e) => {
+  const order = ['discover','shelf','reader','search','drama','settings','doc'];
+  const i = parseInt(e.key, 10);
+  if (i >= 1 && i <= 7) go(order[i - 1]);
+});
+
+// 便于外部预览：?theme=dark 直接进深色
+if (location.search.includes('theme=dark')) {
+  root.dataset.theme = 'dark';
+  document.getElementById('themeLabel').textContent = '切换浅色';
+}
+
+const initial = (location.hash || '').replace('#', '');
+go(notesMap[initial] ? initial : 'discover');
+fit();
+</script>
+</body>
+</html>

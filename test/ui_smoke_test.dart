@@ -41,14 +41,14 @@ void main() {
     await boot(tester);
 
     expect(find.text('番茄故事'), findsOneWidget);
-    expect(find.text('发现好书'), findsOneWidget);
-    expect(find.text('发现'), findsOneWidget);
+    expect(find.text('发现'), findsWidgets);
+    expect(find.text('榜单'), findsOneWidget);
     expect(find.text('书架'), findsOneWidget);
     expect(find.text('下载'), findsOneWidget);
 
     // 搜索页
     await tester.tap(find.text('搜索').first);
-    await waitFor(tester, find.text('书名、作者、链接或编号'));
+    await waitFor(tester, find.text('书名、作者、链接或书籍编号都能搜'));
 
     // 书架页：未登录、无数据
     await tester.tap(find.text('书架').first);

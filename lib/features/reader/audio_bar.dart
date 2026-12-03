@@ -328,13 +328,16 @@ class _AudioBarState extends State<AudioBar> {
     final tones = _tones ?? const <AudioTone>[];
 
     return Container(
-      width: 580,
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      width: 560,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
       decoration: BoxDecoration(
-        color: c.bg,
-        borderRadius: BorderRadius.circular(12),
+        color: Color.alphaBlend(Colors.white.withValues(alpha: 0.6), c.bg),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: c.border),
-        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.10), blurRadius: 18, offset: const Offset(0, 6))],
+        boxShadow: [
+          BoxShadow(color: Colors.black.withValues(alpha: 0.20), blurRadius: 34, offset: const Offset(0, 12)),
+          BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 4, offset: const Offset(0, 1)),
+        ],
       ),
       child: Row(
         children: [
@@ -346,7 +349,15 @@ class _AudioBarState extends State<AudioBar> {
               child: Container(
                 width: 36,
                 height: 36,
-                decoration: BoxDecoration(color: c.accent, shape: BoxShape.circle),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Color.lerp(c.accent, Colors.white, 0.18)!, c.accent],
+                  ),
+                  boxShadow: [BoxShadow(color: c.accent.withValues(alpha: 0.35), blurRadius: 10, offset: const Offset(0, 3))],
+                ),
                 alignment: Alignment.center,
                 child: _loading
                     ? SizedBox(

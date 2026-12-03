@@ -10,6 +10,7 @@ import '../../data/repositories/bookshelf_repository.dart';
 import '../../data/repositories/offline_repository.dart';
 import '../../data/sources/fanqie/account_api.dart';
 import '../../ui/theme/app_theme.dart';
+import '../../ui/theme/tokens.dart';
 import '../../ui/widgets/common.dart';
 import '../login/login_dialog.dart';
 
@@ -88,76 +89,66 @@ class _BookshelfPageState extends State<BookshelfPage> with AutomaticKeepAliveCl
     super.build(context);
     final shelf = context.watch<BookshelfRepository>();
     final offline = context.watch<OfflineRepository>();
-    final c = context.colors;
 
     final title = switch (_tab) {
       _Tab.shelf => '我的书架',
       _Tab.history => '阅读历史',
       _Tab.offline => '离线书籍',
     };
+    final subtitle = switch (_tab) {
+      _Tab.shelf => shelf.items.isEmpty
+          ? '还没有收藏的书'
+          : '共 ${shelf.items.length} 本${offline.items.isEmpty ? '' : ' · ${offline.items.where((e) => e.state == OfflineState.done).length} 本已离线'}',
+      _Tab.history => _history.isEmpty ? '最近在读' : '最近读过的 ${_history.length} 本',
+      _Tab.offline => offline.items.isEmpty
+          ? '还没有下载的书'
+          : '${offline.items.where((e) => e.state == OfflineState.done).length} 本已下载完成，共 ${offline.items.length} 本',
+    };
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Text(title, style: serifStyle(size: 27, weight: FontWeight.w600, color: c.textPrimary)),
-            const SizedBox(width: 14),
-            if (_tab == _Tab.offline)
-              Expanded(
-                child: Text(
-                  offline.items.isEmpty
-                      ? '还没有下载的书'
-                      : '${offline.items.where((e) => e.state == OfflineState.done).length} 本已下载完成，共 ${offline.items.length} 本',
-                  style: TextStyle(fontSize: 12.5, color: c.textSecondary),
-                ),
-              )
-            else
-              const Spacer(),
-            if (_tab == _Tab.shelf)
-              _SyncButton(
-                label: shelf.loggedIn ? (shelf.syncing ? '同步中…' : '已与番茄账号同步') : '登录后与番茄小说 App 同步书架',
-                spinning: shelf.syncing,
-                onTap: () async {
-                  if (!shelf.loggedIn) {
-                    await showLoginDialog(context);
-                    await shelf.load();
-                    return;
-                  }
-                  try {
-                    await shelf.sync();
-                  } catch (e) {
-                    if (context.mounted) showToast(context, '书架同步失败：$e', error: true);
-                  }
+        PageHeader(
+          title: title,
+          subtitle: subtitle,
+          trailing: Row(
+            children: [
+              SegControl(
+                options: const ['书架', '历史', '离线'],
+                index: _tab.index,
+                onChanged: (i) {
+                  final tab = _Tab.values[i];
+                  setState(() => _tab = tab);
+                  if (tab == _Tab.history) _loadHistory();
                 },
               ),
-            if (_tab == _Tab.history && AccountApi.instance.loggedIn)
-              _SyncButton(
-                label: _historyLoading ? '同步中…' : '重新同步',
-                spinning: _historyLoading,
-                onTap: () => _loadHistory(force: true),
-              ),
-          ],
+              const SizedBox(width: 10),
+              if (_tab == _Tab.shelf)
+                _SyncButton(
+                  label: shelf.loggedIn ? (shelf.syncing ? '同步中' : '同步') : '登录同步',
+                  spinning: shelf.syncing,
+                  onTap: () async {
+                    if (!shelf.loggedIn) {
+                      await showLoginDialog(context);
+                      await shelf.load();
+                      return;
+                    }
+                    try {
+                      await shelf.sync();
+                    } catch (e) {
+                      if (context.mounted) showToast(context, '书架同步失败：$e', error: true);
+                    }
+                  },
+                ),
+              if (_tab == _Tab.history && AccountApi.instance.loggedIn)
+                _SyncButton(
+                  label: _historyLoading ? '同步中' : '重新同步',
+                  spinning: _historyLoading,
+                  onTap: () => _loadHistory(force: true),
+                ),
+            ],
+          ),
         ),
-        const SizedBox(height: 14),
-        Row(
-          children: [
-            PillTab(label: '书架', active: _tab == _Tab.shelf, count: shelf.items.length, onTap: () => setState(() => _tab = _Tab.shelf)),
-            const SizedBox(width: 8),
-            PillTab(
-              label: '历史',
-              active: _tab == _Tab.history,
-              count: _history.length,
-              onTap: () {
-                setState(() => _tab = _Tab.history);
-                _loadHistory();
-              },
-            ),
-            const SizedBox(width: 8),
-            PillTab(label: '离线', active: _tab == _Tab.offline, count: offline.items.length, onTap: () => setState(() => _tab = _Tab.offline)),
-          ],
-        ),
-        const SizedBox(height: 18),
         Expanded(child: _buildBody(shelf, offline)),
       ],
     );
@@ -168,47 +159,71 @@ class _BookshelfPageState extends State<BookshelfPage> with AutomaticKeepAliveCl
       case _Tab.shelf:
         if (shelf.loading && shelf.items.isEmpty) return const BookGridSkeleton(count: 12);
         if (shelf.items.isEmpty) {
-          return const EmptyState(title: '书架空空如也', description: '去发现或搜索页面添加喜欢的书籍，\n也可以在「下载」页导入本地 TXT / EPUB');
-        }
-        return LayoutBuilder(builder: (context, constraints) {
-          final columns = (constraints.maxWidth / 160).floor().clamp(2, 12);
-          return GridView.builder(
-            padding: const EdgeInsets.only(bottom: 28),
-            itemCount: shelf.items.length,
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: columns,
-              crossAxisSpacing: 20,
-              mainAxisSpacing: 24,
-              childAspectRatio: 0.47,
-            ),
-            itemBuilder: (context, i) {
-              final item = shelf.items[i];
-              final off = offline.of(item.book.id);
-              return _ShelfCard(
-                item: item,
-                offline: off,
-                onTap: () {
-                  if (item.lastReadChapterId.isNotEmpty) {
-                    openReader(item.book.id, item.lastReadChapterId);
-                  } else {
-                    openBook(item.book.id);
-                  }
-                },
-                onRemove: () => shelf.remove(item.book.id),
-              );
-            },
+          return EmptyState(
+            title: '书架空空如也',
+            description: '去发现或搜索页面添加喜欢的书籍，\n也可以在「下载」页导入本地 TXT / EPUB',
+            action: AppButton(label: '去发现好书', kind: AppButtonKind.primary, onPressed: () => shellTab.value = 0),
           );
-        });
+        }
+        final resume = _resumeItem(shelf.items);
+        return CustomScrollView(
+          slivers: [
+            if (resume != null)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 18),
+                  child: _ContinueCard(
+                    item: resume.$1,
+                    offline: offline.of(resume.$1.book.id),
+                    onTap: () => openReader(resume.$1.book.id, resume.$1.lastReadChapterId),
+                    onDetail: () => openBook(resume.$1.book.id),
+                  ),
+                ),
+              ),
+            SliverLayoutBuilder(builder: (context, constraints) {
+              final columns = (constraints.crossAxisExtent / 150).floor().clamp(2, 12);
+              return SliverGrid(
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: columns,
+                  crossAxisSpacing: 18,
+                  mainAxisSpacing: 22,
+                  childAspectRatio: 0.48,
+                ),
+                delegate: SliverChildBuilderDelegate(
+                  (context, i) => _ShelfTile(
+                    item: shelf.items[i],
+                    offline: offline.of(shelf.items[i].book.id),
+                    onTap: () {
+                      final item = shelf.items[i];
+                      if (item.lastReadChapterId.isNotEmpty) {
+                        openReader(item.book.id, item.lastReadChapterId);
+                      } else {
+                        openBook(item.book.id);
+                      }
+                    },
+                    onRemove: () => shelf.remove(shelf.items[i].book.id),
+                  ),
+                  childCount: shelf.items.length,
+                ),
+              );
+            }),
+            const SliverToBoxAdapter(child: SizedBox(height: 28)),
+          ],
+        );
 
       case _Tab.history:
         if (!AccountApi.instance.loggedIn) {
           return EmptyState(
             title: '登录后可以看到最近在读的书',
             description: '这里的数据来自番茄账号的阅读历史，按阅读时间倒序，\n包括没加入书架、只点开过封面的书',
-            action: AppButton(label: '登录番茄账号', kind: AppButtonKind.primary, onPressed: () async {
-              await showLoginDialog(context);
-              await _loadHistory(force: true);
-            }),
+            action: AppButton(
+              label: '登录番茄账号',
+              kind: AppButtonKind.primary,
+              onPressed: () async {
+                await showLoginDialog(context);
+                await _loadHistory(force: true);
+              },
+            ),
           );
         }
         if (_historyLoading && _history.isEmpty) return const BookGridSkeleton(count: 12);
@@ -221,24 +236,21 @@ class _BookshelfPageState extends State<BookshelfPage> with AutomaticKeepAliveCl
         return Column(
           children: [
             if (_historyLoading)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(2),
-                  child: const LinearProgressIndicator(minHeight: 3),
-                ),
+              const Padding(
+                padding: EdgeInsets.only(bottom: 12),
+                child: ClipRRect(borderRadius: BorderRadius.all(Radius.circular(2)), child: LinearProgressIndicator(minHeight: 3)),
               ),
             Expanded(
               child: LayoutBuilder(builder: (context, constraints) {
-                final columns = (constraints.maxWidth / 160).floor().clamp(2, 12);
+                final columns = (constraints.maxWidth / 150).floor().clamp(2, 12);
                 return GridView.builder(
                   padding: const EdgeInsets.only(bottom: 28),
                   itemCount: _history.length,
                   gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: columns,
-                    crossAxisSpacing: 20,
-                    mainAxisSpacing: 24,
-                    childAspectRatio: 0.44,
+                    crossAxisSpacing: 18,
+                    mainAxisSpacing: 22,
+                    childAspectRatio: 0.46,
                   ),
                   itemBuilder: (context, i) {
                     final h = _history[i];
@@ -253,7 +265,7 @@ class _BookshelfPageState extends State<BookshelfPage> with AutomaticKeepAliveCl
                             updatedAt: h.updatedAt,
                           )
                         : h;
-                    return _HistoryCard(
+                    return _HistoryTile(
                       item: merged,
                       when: _whenText(h.updatedAt),
                       onTap: () {
@@ -280,19 +292,19 @@ class _BookshelfPageState extends State<BookshelfPage> with AutomaticKeepAliveCl
           );
         }
         return LayoutBuilder(builder: (context, constraints) {
-          final columns = (constraints.maxWidth / 160).floor().clamp(2, 12);
+          final columns = (constraints.maxWidth / 150).floor().clamp(2, 12);
           return GridView.builder(
             padding: const EdgeInsets.only(bottom: 28),
             itemCount: offline.items.length,
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: columns,
-              crossAxisSpacing: 20,
-              mainAxisSpacing: 24,
-              childAspectRatio: 0.47,
+              crossAxisSpacing: 18,
+              mainAxisSpacing: 22,
+              childAspectRatio: 0.44,
             ),
             itemBuilder: (context, i) {
               final item = offline.items[i];
-              return _OfflineCard(
+              return _OfflineTile(
                 item: item,
                 onTap: () => openBook(item.bookId),
                 onDelete: () => offline.delete(item.bookId),
@@ -301,6 +313,17 @@ class _BookshelfPageState extends State<BookshelfPage> with AutomaticKeepAliveCl
           );
         });
     }
+  }
+
+  /// 接着读：最近更新且读过的那本
+  (BookshelfItem, int)? _resumeItem(List<BookshelfItem> items) {
+    BookshelfItem? best;
+    for (final it in items) {
+      if (it.lastReadChapterId.isEmpty) continue;
+      if (best == null || it.updatedAt.compareTo(best.updatedAt) > 0) best = it;
+    }
+    if (best == null) return null;
+    return (best, items.indexOf(best));
   }
 }
 
@@ -324,19 +347,118 @@ class _SyncButton extends StatelessWidget {
   }
 }
 
-class _ShelfCard extends StatefulWidget {
-  const _ShelfCard({required this.item, required this.offline, required this.onTap, required this.onRemove});
+/// 书架顶部的「接着读」大卡
+class _ContinueCard extends StatefulWidget {
+  const _ContinueCard({required this.item, required this.onTap, required this.onDetail, this.offline});
 
   final BookshelfItem item;
-  final OfflineItem? offline;
   final VoidCallback onTap;
-  final VoidCallback onRemove;
+  final VoidCallback onDetail;
+  final OfflineItem? offline;
 
   @override
-  State<_ShelfCard> createState() => _ShelfCardState();
+  State<_ContinueCard> createState() => _ContinueCardState();
 }
 
-class _ShelfCardState extends State<_ShelfCard> {
+class _ContinueCardState extends State<_ContinueCard> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final item = widget.item;
+    final percent = (item.progress * 100).round();
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: c.bgCard,
+            borderRadius: BorderRadius.circular(Radiuses.lg),
+            border: Border.all(color: _hover ? c.borderStrong : c.border),
+            boxShadow: _hover ? c.shadowMd : c.shadowSm,
+          ),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 74,
+                height: 106,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(borderRadius: BorderRadius.circular(Radiuses.sm), boxShadow: c.coverShadow),
+                  child: CoverSheen(child: BookCover(url: item.book.cover, title: item.book.title, author: item.book.author)),
+                ),
+              ),
+              const SizedBox(width: 18),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Row(
+                      children: [
+                        Text('接着读', style: eyebrowStyle(c.accent)),
+                        if (widget.offline?.state == OfflineState.done) ...[
+                          const SizedBox(width: 8),
+                          Tag('已离线'),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      item.book.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: serifStyle(size: 19, weight: FontWeight.w600, color: c.textPrimary),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      item.lastReadChapterTitle.isEmpty ? '上次读到 ${item.lastReadChapterId}' : '读到 ${item.lastReadChapterTitle}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: uiStyle(size: 11.5, color: c.textTertiary),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(child: ProgressBar(value: item.progress)),
+                        const SizedBox(width: 12),
+                        Text('$percent%', style: monoStyle(size: 10.5, color: c.textTertiary)),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 16),
+              AppButton(label: '继续阅读', kind: AppButtonKind.primary, onPressed: widget.onTap),
+              const SizedBox(width: 8),
+              AppButton(label: '详情', onPressed: widget.onDetail),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 书架格子：2:3 封面 + 一行书名 + 作者 + 读到哪
+class _ShelfTile extends StatefulWidget {
+  const _ShelfTile({required this.item, required this.onTap, required this.onRemove, this.offline});
+
+  final BookshelfItem item;
+  final VoidCallback onTap;
+  final VoidCallback onRemove;
+  final OfflineItem? offline;
+
+  @override
+  State<_ShelfTile> createState() => _ShelfTileState();
+}
+
+class _ShelfTileState extends State<_ShelfTile> {
   bool _hover = false;
 
   @override
@@ -353,20 +475,23 @@ class _ShelfCardState extends State<_ShelfCard> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              transform: Matrix4.translationValues(0, _hover ? -3 : 0, 0),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(Radiuses.sm),
+                boxShadow: _hover ? c.shadowMd : c.coverShadow,
+              ),
               child: Stack(
                 children: [
-                  Positioned.fill(
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 150),
-                      transform: Matrix4.translationValues(0, _hover ? -4 : 0, 0),
-                      child: BookCover(url: item.book.cover, title: item.book.title, radius: 9),
-                    ),
+                  AspectRatio(
+                    aspectRatio: 2 / 3,
+                    child: CoverSheen(child: BookCover(url: item.book.cover, title: item.book.title, author: item.book.author)),
                   ),
                   if (off != null)
                     Positioned(
-                      top: 8,
-                      right: 8,
+                      top: 6,
+                      right: 6,
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                         decoration: BoxDecoration(
@@ -375,7 +500,7 @@ class _ShelfCardState extends State<_ShelfCard> {
                         ),
                         child: Text(
                           off.state == OfflineState.done ? '离线' : '${off.percent}%',
-                          style: TextStyle(fontSize: 10, color: c.onAccent),
+                          style: uiStyle(size: 9.5, weight: FontWeight.w600, color: Colors.white),
                         ),
                       ),
                     ),
@@ -396,30 +521,17 @@ class _ShelfCardState extends State<_ShelfCard> {
                 ],
               ),
             ),
-            const SizedBox(height: 8),
-            Text(item.book.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: serifStyle(size: 13.5, color: c.textPrimary)),
-            const SizedBox(height: 2),
+            const SizedBox(height: 9),
+            Text(item.book.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: uiStyle(size: 12.5, weight: FontWeight.w500, color: c.textPrimary)),
+            const SizedBox(height: 3),
             Text(
-              item.book.author,
+              item.lastReadChapterTitle.isEmpty ? item.book.author : '读到 ${item.lastReadChapterTitle}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 11.5, color: c.textSecondary),
+              style: uiStyle(size: 11, color: item.lastReadChapterTitle.isEmpty ? c.textTertiary : c.accent.withValues(alpha: 0.9)),
             ),
-            if (item.lastReadChapterTitle.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 3),
-                child: Text(
-                  '读到：${item.lastReadChapterTitle}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 10.5, color: c.accent.withValues(alpha: 0.85)),
-                ),
-              )
-            else if (item.progress > 0)
-              Padding(
-                padding: const EdgeInsets.only(top: 3),
-                child: Text('已读 ${(item.progress * 100).round()}%', style: TextStyle(fontSize: 10.5, color: c.textSecondary)),
-              ),
+            const SizedBox(height: 5),
+            ProgressBar(value: item.progress, height: 3),
           ],
         ),
       ),
@@ -427,8 +539,8 @@ class _ShelfCardState extends State<_ShelfCard> {
   }
 }
 
-class _HistoryCard extends StatelessWidget {
-  const _HistoryCard({required this.item, required this.when, required this.onTap});
+class _HistoryTile extends StatelessWidget {
+  const _HistoryTile({required this.item, required this.when, required this.onTap});
 
   final BookshelfItem item;
   final String when;
@@ -442,24 +554,26 @@ class _HistoryCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(child: BookCover(url: item.book.cover, title: item.book.title, radius: 9)),
-          const SizedBox(height: 8),
-          Text(item.book.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: serifStyle(size: 13.5, color: c.textPrimary)),
-          const SizedBox(height: 2),
-          Text(item.book.author, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: c.textSecondary)),
-          Padding(
-            padding: const EdgeInsets.only(top: 3),
-            child: Text(
-              item.lastReadChapterId.isEmpty ? '书封页' : '读到：${item.lastReadChapterTitle.isEmpty ? '上次的位置' : item.lastReadChapterTitle}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 10.5, color: item.lastReadChapterId.isEmpty ? c.textSecondary : c.accent.withValues(alpha: 0.85)),
+          AspectRatio(
+            aspectRatio: 2 / 3,
+            child: DecoratedBox(
+              decoration: BoxDecoration(borderRadius: BorderRadius.circular(Radiuses.sm), boxShadow: c.coverShadow),
+              child: CoverSheen(child: BookCover(url: item.book.cover, title: item.book.title, author: item.book.author)),
             ),
+          ),
+          const SizedBox(height: 9),
+          Text(item.book.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: uiStyle(size: 12.5, weight: FontWeight.w500, color: c.textPrimary)),
+          const SizedBox(height: 3),
+          Text(
+            item.lastReadChapterId.isEmpty ? '刚看过书封' : item.lastReadChapterTitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: uiStyle(size: 11, color: c.textTertiary),
           ),
           if (when.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.only(top: 1),
-              child: Text(when, style: TextStyle(fontSize: 10, color: c.textSecondary.withValues(alpha: 0.8))),
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(when, style: uiStyle(size: 10, color: c.textTertiary.withValues(alpha: 0.85))),
             ),
         ],
       ),
@@ -467,8 +581,8 @@ class _HistoryCard extends StatelessWidget {
   }
 }
 
-class _OfflineCard extends StatelessWidget {
-  const _OfflineCard({required this.item, required this.onTap, required this.onDelete});
+class _OfflineTile extends StatelessWidget {
+  const _OfflineTile({required this.item, required this.onTap, required this.onDelete});
 
   final OfflineItem item;
   final VoidCallback onTap;
@@ -489,10 +603,14 @@ class _OfflineCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
+          DecoratedBox(
+            decoration: BoxDecoration(borderRadius: BorderRadius.circular(Radiuses.sm), boxShadow: c.coverShadow),
             child: Stack(
               children: [
-                Positioned.fill(child: BookCover(url: item.cover, title: item.title, radius: 9)),
+                AspectRatio(
+                  aspectRatio: 2 / 3,
+                  child: CoverSheen(child: BookCover(url: item.cover, title: item.title, author: '')),
+                ),
                 Positioned(
                   top: 6,
                   left: 6,
@@ -509,28 +627,20 @@ class _OfflineCard extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 9),
           Text(item.title.isEmpty ? item.bookId : item.title,
-              maxLines: 1, overflow: TextOverflow.ellipsis, style: serifStyle(size: 13.5, color: c.textPrimary)),
+              maxLines: 1, overflow: TextOverflow.ellipsis, style: uiStyle(size: 12.5, weight: FontWeight.w500, color: c.textPrimary)),
           Padding(
-            padding: const EdgeInsets.only(top: 2),
+            padding: const EdgeInsets.only(top: 3),
             child: Text(
               '$_stateText${item.failed > 0 && item.state != OfflineState.downloading ? ' · ${item.failed} 章未取到' : ''}',
-              style: TextStyle(fontSize: 11, color: c.textSecondary),
+              style: uiStyle(size: 11, color: c.textTertiary),
             ),
           ),
-          const SizedBox(height: 5),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(2),
-            child: LinearProgressIndicator(
-              value: item.percent / 100,
-              minHeight: 3,
-              backgroundColor: c.bgCard,
-              valueColor: AlwaysStoppedAnimation(c.accent),
-            ),
-          ),
+          const SizedBox(height: 6),
+          ProgressBar(value: item.percent / 100, height: 3),
           const SizedBox(height: 4),
-          Text('${item.done} / ${item.total} 章 · ${item.percent}%', style: TextStyle(fontSize: 10.5, color: c.textSecondary)),
+          Text('${item.done} / ${item.total} 章 · ${item.percent}%', style: monoStyle(size: 10, color: c.textTertiary)),
         ],
       ),
     );

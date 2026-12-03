@@ -9,6 +9,11 @@ import '../features/reader/reader_page.dart';
 
 final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>();
 
+/// 外壳当前选中的导航项（0 发现 / 1 搜索 / 2 短剧 / 3 书架 / 4 下载）。
+/// 页面里想跳到另一个 tab 时改这个值就行，不用把回调一层层往下传。
+final ValueNotifier<int> shellTab = ValueNotifier<int>(0);
+
+
 NavigatorState? get _nav => rootNavigatorKey.currentState;
 
 Future<void> openBook(String bookId) async {

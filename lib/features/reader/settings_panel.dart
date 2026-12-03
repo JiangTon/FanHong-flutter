@@ -121,10 +121,13 @@ class SettingsPanel extends StatelessWidget {
       width: 316,
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       decoration: BoxDecoration(
-        color: colors.bg,
-        borderRadius: BorderRadius.circular(12),
+        color: Color.alphaBlend(Colors.white.withValues(alpha: 0.62), colors.bg),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(color: colors.border),
-        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.18), blurRadius: 24, offset: const Offset(0, 10))],
+        boxShadow: [
+          BoxShadow(color: Colors.black.withValues(alpha: 0.22), blurRadius: 40, offset: const Offset(0, 16)),
+          BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 4, offset: const Offset(0, 1)),
+        ],
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,

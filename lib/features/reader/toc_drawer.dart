@@ -76,9 +76,9 @@ class _TocDrawerState extends State<TocDrawer> {
     return Container(
       width: 340,
       decoration: BoxDecoration(
-        color: c.bg,
+        color: Color.alphaBlend(Colors.white.withValues(alpha: 0.5), c.bg),
         border: Border(right: BorderSide(color: c.border)),
-        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.12), blurRadius: 26, offset: const Offset(6, 0))],
+        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.20), blurRadius: 44, offset: const Offset(10, 0))],
       ),
       child: Column(
         children: [

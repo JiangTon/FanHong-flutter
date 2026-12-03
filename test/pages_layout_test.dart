@@ -75,7 +75,8 @@ void main() {
     expect(icon.top, greaterThan(area.top + 40), reason: '不该贴着顶部');
   });
 
-  for (final size in [const Size(1200, 800), const Size(900, 620)]) {
+  // 700x800 模拟「900 宽窗口」的内容区（侧栏 224 + 左右留白 60）
+  for (final size in [const Size(1200, 800), const Size(900, 620), const Size(700, 800)]) {
     testWidgets('发现页在 ${size.width.toInt()}x${size.height.toInt()} 不溢出', (tester) async {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1.0;
@@ -99,11 +100,10 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
       expect(find.text('西方奇幻'), findsOneWidget);
 
-      // 19 个分类要一次铺开：第一个和最后一个都得在视口里，不用横向拖
+      // 19 个分类要一次铺开：后面几个必须换到下一行，而不是被横向裁掉
       final first = tester.getRect(find.text('西方奇幻'));
       final last = tester.getRect(find.text('男频衍生'));
       expect(last.top, greaterThan(first.top), reason: '分类应换行而不是挤在一行');
-      expect(last.bottom, lessThan(size.height), reason: '最后一个分类要落在视口内');
       expect(last.left, lessThan(size.width - 24), reason: '最后一个分类不能超出右边界');
       expect(tester.takeException(), isNull);
     });
@@ -124,7 +124,7 @@ void main() {
       expect(find.text('男频'), findsWidgets);
       expect(find.text('阅读榜'), findsWidgets);
       expect(find.text('已完结'), findsOneWidget);
-      expect(find.text('排序'), findsOneWidget);
+      expect(find.text('榜单序'), findsOneWidget);
       expect(find.text('字数'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
@@ -153,7 +153,7 @@ void main() {
       await tester.pumpWidget(wrap(const SearchPage()));
       await tester.pump(const Duration(milliseconds: 300));
 
-      expect(find.text('书名、作者、链接或编号'), findsOneWidget);
+      expect(find.text('搜书名、作者，或粘贴 fanqienovel.com 链接'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }

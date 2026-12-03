@@ -3,6 +3,7 @@ library;
 
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -18,6 +19,7 @@ import '../../data/repositories/catalog_repository.dart';
 import '../../data/repositories/chapter_repository.dart';
 import '../../data/repositories/local_library.dart';
 import '../../data/repositories/settings_repository.dart';
+import '../../ui/theme/tokens.dart';
 import '../../ui/widgets/common.dart';
 import 'audio_bar.dart';
 import 'paged_view.dart';
@@ -604,7 +606,7 @@ class _ReaderPageState extends State<ReaderPage> {
               // 顶栏
               AnimatedPositioned(
                 duration: const Duration(milliseconds: 220),
-                top: _chrome || _settingsOpen || _tocOpen ? 0 : -56,
+                top: _chrome || _settingsOpen || _tocOpen ? 12 : -70,
                 left: 0,
                 right: 0,
                 child: _Header(
@@ -642,25 +644,22 @@ class _ReaderPageState extends State<ReaderPage> {
                   }),
                 ),
               ),
-              // 全书进度：右下角
+              // 全书进度：右下角一圈细环 + 章节/百分比
               Positioned(
-                right: 18,
-                bottom: 74,
+                right: 22,
+                bottom: 22,
                 child: AnimatedOpacity(
                   duration: const Duration(milliseconds: 200),
                   opacity: _chrome ? 1 : 0,
-                  child: _paged
-                      ? Text(
-                          '第 ${_current + 1}/${_chapters.length} 章 · ${_pageIndex + 1}/${math.max(1, _pages.length)} 页',
-                          style: TextStyle(fontSize: 10.5, color: palette.secondary.withValues(alpha: 0.8)),
-                        )
-                      : ValueListenableBuilder<double>(
-                          valueListenable: _ratioNotifier,
-                          builder: (context, ratio, _) => Text(
-                            '第 ${_current + 1}/${_chapters.length} 章 · 本章 ${(ratio * 100).round()}%',
-                            style: TextStyle(fontSize: 10.5, color: palette.secondary.withValues(alpha: 0.8)),
-                          ),
-                        ),
+                  child: _ProgressHud(
+                    colors: palette,
+                    paged: _paged,
+                    chapter: _current,
+                    total: _chapters.length,
+                    page: _pageIndex,
+                    pages: _pages.length,
+                    ratio: _ratioNotifier,
+                  ),
                 ),
               ),
               // 底部导航
@@ -775,7 +774,7 @@ class _ReaderPageState extends State<ReaderPage> {
       controller: _scroll,
       child: ListView.builder(
         controller: _scroll,
-        padding: const EdgeInsets.only(top: 72, bottom: 130),
+        padding: const EdgeInsets.only(top: 86, bottom: 140),
         itemCount: _segments.length,
         itemBuilder: (context, i) {
           final seg = _segments[i];
@@ -791,10 +790,19 @@ class _ReaderPageState extends State<ReaderPage> {
                     if (i > 0) const SizedBox(height: 64),
                     if (!_isComic)
                       Padding(
-                        padding: EdgeInsets.only(top: i == 0 ? 0 : 32, bottom: settings.fontSize * 1.1),
-                        child: Text(
-                          seg.chapter.title,
-                          style: textStyle.copyWith(fontSize: settings.fontSize * 1.35, fontWeight: FontWeight.w600, height: 1.4),
+                        padding: EdgeInsets.only(top: i == 0 ? 2 : 44, bottom: settings.fontSize * 1.4),
+                        child: SizedBox(
+                          width: double.infinity,
+                          child: Text(
+                            seg.chapter.title,
+                            textAlign: TextAlign.center,
+                            style: textStyle.copyWith(
+                              fontSize: settings.fontSize * 1.32,
+                              fontWeight: FontWeight.w600,
+                              height: 1.5,
+                              letterSpacing: 1.2,
+                            ),
+                          ),
                         ),
                       ),
                     if (seg.images.isNotEmpty)
@@ -977,51 +985,231 @@ class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = colors;
-    Widget tool(IconData icon, String tip, VoidCallback? onTap, {bool active = false, String? text}) {
-      return Tooltip(
-        message: tip,
+    final sep = Container(width: 1, height: 16, color: c.border, margin: const EdgeInsets.symmetric(horizontal: 3));
+    return Center(
+      child: _Glass(
+        colors: c,
+        height: 42,
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _ReaderTool(icon: Icons.arrow_back_ios_new, tip: '返回（Esc）', colors: c, onTap: onBack, size: 14),
+            sep,
+            _ReaderTool(icon: Icons.format_list_bulleted, tip: '目录（T）', colors: c, onTap: onToc),
+            const SizedBox(width: 4),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 210),
+              child: Text(
+                chapter.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12, color: c.secondary),
+              ),
+            ),
+            const SizedBox(width: 4),
+            sep,
+            _ReaderTool(
+              icon: marked ? Icons.bookmark : Icons.bookmark_border,
+              tip: marked ? '删除书签（B）' : '添加书签（B）',
+              colors: c,
+              active: marked,
+              onTap: onBookmark,
+            ),
+            _ReaderTool(
+              icon: inShelf ? Icons.star : Icons.star_border,
+              tip: inShelf ? '移出书架' : '加入书架',
+              colors: c,
+              active: inShelf,
+              onTap: onShelf,
+            ),
+            _ReaderTool(
+              icon: Icons.graphic_eq,
+              tip: listening ? '关闭听书（A）' : '听书（A）',
+              colors: c,
+              active: listening,
+              onTap: onListen,
+            ),
+            _ReaderTool(icon: Icons.info_outline, tip: '书籍详情', colors: c, onTap: onDetail),
+            _ReaderTool(icon: Icons.visibility_outlined, tip: '摸鱼：只显示正文', colors: c, onTap: onMoyu, label: '摸鱼'),
+            _ReaderTool(
+              icon: fullscreen ? Icons.fullscreen_exit : Icons.fullscreen,
+              tip: fullscreen ? '退出全屏（F）' : '全屏（F）',
+              colors: c,
+              onTap: onFullscreen,
+            ),
+            _ReaderTool(icon: Icons.text_fields, tip: '阅读设置', colors: c, onTap: onSettings, label: 'Aa'),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 阅读器里的小工具按钮：悬停才浮出底色，平时不打扰正文
+class _ReaderTool extends StatefulWidget {
+  const _ReaderTool({
+    required this.colors,
+    required this.tip,
+    this.icon,
+    this.label,
+    this.onTap,
+    this.active = false,
+    this.size = 15.5,
+  });
+
+  final ({Color bg, Color text, Color secondary, Color border, Color accent}) colors;
+  final String tip;
+  final IconData? icon;
+  final String? label;
+  final VoidCallback? onTap;
+  final bool active;
+  final double size;
+
+  @override
+  State<_ReaderTool> createState() => _ReaderToolState();
+}
+
+class _ReaderToolState extends State<_ReaderTool> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = widget.colors;
+    final enabled = widget.onTap != null;
+    final fg = widget.active ? c.accent : (enabled ? c.secondary : c.secondary.withValues(alpha: 0.35));
+    return Tooltip(
+      message: widget.tip,
+      child: MouseRegion(
+        cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
         child: GestureDetector(
-          onTap: onTap,
-          child: Container(
+          onTap: widget.onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 110),
             height: 30,
             constraints: const BoxConstraints(minWidth: 30),
             padding: const EdgeInsets.symmetric(horizontal: 8),
             alignment: Alignment.center,
-            child: text != null
-                ? Text(text, style: TextStyle(fontSize: 12, color: active ? c.accent : c.secondary))
-                : Icon(icon, size: 15.5, color: active ? c.accent : c.secondary),
+            decoration: BoxDecoration(
+              color: widget.active
+                  ? c.accent.withValues(alpha: 0.14)
+                  : (_hover && enabled ? c.text.withValues(alpha: 0.06) : Colors.transparent),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: widget.label != null
+                ? Text(
+                    widget.label!,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: fg,
+                      fontFamily: widget.label == 'Aa' ? AppFonts.serif : null,
+                    ),
+                  )
+                : Icon(widget.icon, size: widget.size, color: fg),
           ),
         ),
-      );
-    }
+      ),
+    );
+  }
+}
 
-    return Container(
-      height: 52,
-      padding: const EdgeInsets.symmetric(horizontal: 14),
-      decoration: BoxDecoration(color: c.bg, border: Border(bottom: BorderSide(color: c.border))),
-      child: Row(
-        children: [
-          tool(Icons.arrow_back, '返回', onBack, text: '返回'),
-          const SizedBox(width: 4),
-          tool(Icons.format_list_bulleted, '目录', onToc),
-          Expanded(
-            child: Text(
-              chapter.title,
-              textAlign: TextAlign.center,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 12.5, color: c.secondary),
-            ),
-          ),
-          tool(marked ? Icons.bookmark : Icons.bookmark_border, marked ? '删除书签（B）' : '添加书签（B）', onBookmark, active: marked),
-          tool(inShelf ? Icons.star : Icons.star_border, inShelf ? '移出书架' : '加入书架', onShelf, active: inShelf),
-          tool(Icons.headphones, listening ? '关闭听书' : '听书（朗读有声版）', onListen, active: listening),
-          tool(Icons.info_outline, '书籍详情', onDetail),
-          tool(Icons.visibility_outlined, '摸鱼：只显示正文', onMoyu, text: '摸鱼'),
-          tool(fullscreen ? Icons.fullscreen_exit : Icons.fullscreen, fullscreen ? '退出全屏（F）' : '全屏（F）', onFullscreen),
-          tool(Icons.text_fields, '阅读设置', onSettings, text: 'Aa'),
+/// 毛玻璃底板：阅读器悬浮工具条与听书条共用
+class _Glass extends StatelessWidget {
+  const _Glass({
+    required this.child,
+    required this.colors,
+    this.height,
+    this.padding = EdgeInsets.zero,
+    this.radius = 12,
+  });
+
+  final Widget child;
+  final ({Color bg, Color text, Color secondary, Color border, Color accent}) colors;
+  final double? height;
+  final EdgeInsetsGeometry padding;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = colors;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(radius),
+        boxShadow: [
+          BoxShadow(color: Colors.black.withValues(alpha: 0.16), blurRadius: 28, offset: const Offset(0, 10)),
+          BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 3, offset: const Offset(0, 1)),
         ],
       ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(radius),
+        child: BackdropFilter(
+          filter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+          child: Container(
+            height: height,
+            padding: padding,
+            decoration: BoxDecoration(
+              color: Color.alphaBlend(Colors.white.withValues(alpha: 0.55), c.bg),
+              borderRadius: BorderRadius.circular(radius),
+              border: Border.all(color: c.border),
+            ),
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 右下角阅读进度：细环 + 章节位置
+class _ProgressHud extends StatelessWidget {
+  const _ProgressHud({
+    required this.colors,
+    required this.paged,
+    required this.chapter,
+    required this.total,
+    required this.page,
+    required this.pages,
+    required this.ratio,
+  });
+
+  final ({Color bg, Color text, Color secondary, Color border, Color accent}) colors;
+  final bool paged;
+  final int chapter;
+  final int total;
+  final int page;
+  final int pages;
+  final ValueListenable<double> ratio;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = colors;
+    Widget row(double value, String label) => Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(
+                value: value.clamp(0.0, 1.0),
+                strokeWidth: 2.2,
+                backgroundColor: c.border,
+                valueColor: AlwaysStoppedAnimation(c.accent),
+              ),
+            ),
+            const SizedBox(width: 9),
+            Text(label, style: TextStyle(fontSize: 10.5, color: c.secondary, fontFeatures: const [ui.FontFeature.tabularFigures()])),
+          ],
+        );
+
+    if (paged) {
+      final value = pages <= 1 ? 1.0 : (page + 1) / pages;
+      return row(value, '第 ${chapter + 1}/${total} 章 · ${page + 1}/${math.max(1, pages)} 页');
+    }
+    return ValueListenableBuilder<double>(
+      valueListenable: ratio,
+      builder: (context, r, _) => row(r, '第 ${chapter + 1}/$total 章 · 本章 ${(r * 100).round()}%'),
     );
   }
 }
@@ -1048,28 +1236,25 @@ class _BottomNav extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = colors;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-      decoration: BoxDecoration(
-        color: c.bg,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: c.border),
-        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.10), blurRadius: 18, offset: const Offset(0, 6))],
-      ),
+    return _Glass(
+      colors: c,
+      height: 44,
+      radius: 14,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          _textButton('目录', onToc, c),
-          _textButton('上一章', onPrev, c),
+          _navText('目录', onToc, c),
+          _navText('上一章', onPrev, c),
           SizedBox(
-            width: 200,
+            width: 190,
             child: SliderTheme(
               data: SliderThemeData(
-                trackHeight: 2,
+                trackHeight: 3,
                 activeTrackColor: c.accent,
                 inactiveTrackColor: c.border,
                 thumbColor: c.accent,
-                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 5),
+                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 4.5),
                 overlayShape: SliderComponentShape.noOverlay,
               ),
               child: Slider(
@@ -1080,20 +1265,23 @@ class _BottomNav extends StatelessWidget {
               ),
             ),
           ),
-          _textButton('下一章', onNext, c),
+          _navText('下一章', onNext, c),
         ],
       ),
     );
   }
 
-  Widget _textButton(String label, VoidCallback? onTap, ({Color bg, Color text, Color secondary, Color border, Color accent}) c) {
+  Widget _navText(String label, VoidCallback? onTap, ({Color bg, Color text, Color secondary, Color border, Color accent}) c) {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         child: Text(
           label,
-          style: TextStyle(fontSize: 12, color: onTap == null ? c.secondary.withValues(alpha: 0.4) : c.secondary),
+          style: TextStyle(
+            fontSize: 11.5,
+            color: onTap == null ? c.secondary.withValues(alpha: 0.35) : c.secondary,
+          ),
         ),
       ),
     );

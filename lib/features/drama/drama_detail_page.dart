@@ -136,7 +136,14 @@ class _DramaDetailPageState extends State<DramaDetailPage> {
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            BookCover(url: drama.cover, title: drama.title, radius: 10, width: 132, height: 176),
+            SizedBox(
+              width: 126,
+              height: 196,
+              child: DecoratedBox(
+                decoration: BoxDecoration(borderRadius: BorderRadius.circular(Radiuses.sm), boxShadow: c.shadowMd),
+                child: CoverSheen(child: BookCover(url: drama.cover, title: drama.title, showTitle: false)),
+              ),
+            ),
             const SizedBox(width: 18),
             Expanded(
               child: Column(
@@ -169,7 +176,7 @@ class _DramaDetailPageState extends State<DramaDetailPage> {
         ),
         if (intro.isNotEmpty) ...[
           const SizedBox(height: 18),
-          Text('简介', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: c.textPrimary)),
+          Text('简介', style: serifStyle(size: 15, weight: FontWeight.w600, color: c.textPrimary)),
           const SizedBox(height: 6),
           Text(
             intro,
@@ -198,7 +205,7 @@ class _DramaDetailPageState extends State<DramaDetailPage> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('选集', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: c.textPrimary)),
+          Text('选集', style: serifStyle(size: 15, weight: FontWeight.w600, color: c.textPrimary)),
           const SizedBox(height: 8),
           Text(
             _loading ? '正在取剧集…' : '这部剧暂时没有返回剧集列表。',
@@ -212,7 +219,7 @@ class _DramaDetailPageState extends State<DramaDetailPage> {
       children: [
         Row(
           children: [
-            Text('选集', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: c.textPrimary)),
+            Text('选集', style: serifStyle(size: 15, weight: FontWeight.w600, color: c.textPrimary)),
             const SizedBox(width: 8),
             Text('共 ${_episodes.length} 集', style: TextStyle(fontSize: 11, color: c.textSecondary)),
           ],
