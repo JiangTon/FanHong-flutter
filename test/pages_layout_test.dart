@@ -12,6 +12,7 @@ import 'package:fanqie_story/features/drama/drama_page.dart';
 import 'package:fanqie_story/features/search/search_page.dart';
 import 'package:fanqie_story/ui/theme/app_theme.dart';
 import 'package:fanqie_story/ui/theme/tokens.dart';
+import 'package:fanqie_story/ui/widgets/common.dart';
 
 Widget wrap(Widget child) {
   return MultiProvider(
@@ -32,6 +33,46 @@ void main() {
     final dir = await Directory.systemTemp.createTemp('fanqie_layout_');
     await AppPaths.forTesting(dir);
     await SettingsRepository.instance.load();
+  });
+
+  testWidgets('空状态在内容区居中（不贴左上角）', (tester) async {
+    tester.view.physicalSize = const Size(1000, 700);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(MaterialApp(
+      theme: buildTheme(AppColors.light),
+      home: const Scaffold(
+        body: Padding(
+          padding: EdgeInsets.all(24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('我的书架'),
+              SizedBox(height: 18),
+              Expanded(
+                child: EmptyState(
+                  title: '书架空空如也',
+                  description: '去发现或搜索页面添加喜欢的书籍，\n也可以在「下载」页导入本地 TXT / EPUB',
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ));
+    await tester.pump();
+
+    // 内容区 = 1000x700 去掉 24 的边距与标题高度，取一块可居中的区域
+    final area = tester.getRect(find.byType(Expanded).hitTestable().first);
+    final icon = tester.getRect(find.byIcon(Icons.auto_stories_outlined));
+    final title = tester.getRect(find.text('书架空空如也'));
+
+    expect(title.center.dx, closeTo(area.center.dx, 1.5), reason: '提示文字应在内容区水平居中');
+    expect(icon.center.dx, closeTo(area.center.dx, 1.5), reason: '图标应与文字同轴');
+    // 垂直方向以整块为中心：图标在中心上方，说明没贴到顶部
+    expect(icon.center.dy, lessThan(area.center.dy));
+    expect(icon.top, greaterThan(area.top + 40), reason: '不该贴着顶部');
   });
 
   for (final size in [const Size(1200, 800), const Size(900, 620)]) {

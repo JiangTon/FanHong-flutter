@@ -445,19 +445,28 @@ class EmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 64),
-      child: Column(
-        children: [
-          Icon(Icons.auto_stories_outlined, size: 34, color: c.textSecondary.withValues(alpha: 0.45)),
-          const SizedBox(height: 14),
-          Text(title, style: TextStyle(fontSize: 14.5, color: c.textPrimary)),
-          if (description != null) ...[
-            const SizedBox(height: 6),
-            Text(description!, textAlign: TextAlign.center, style: TextStyle(fontSize: 12.5, color: c.textSecondary, height: 1.6)),
-          ],
-          if (action != null) ...[const SizedBox(height: 16), action!],
-        ],
+    // 居中而不是顶到左上角：空状态本来就没有内容，贴边会显得像没加载完。
+    // 放在有界高度里（Expanded / 页面主体）时上下也居中；放进滚动列表时
+    // Center 会退化成按内容高度撑开，不会撑出滚动区。
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.auto_stories_outlined, size: 38, color: c.textSecondary.withValues(alpha: 0.38)),
+              const SizedBox(height: 16),
+              Text(title, textAlign: TextAlign.center, style: TextStyle(fontSize: 14.5, color: c.textPrimary)),
+              if (description != null) ...[
+                const SizedBox(height: 8),
+                Text(description!, textAlign: TextAlign.center, style: TextStyle(fontSize: 12.5, color: c.textSecondary, height: 1.7)),
+              ],
+              if (action != null) ...[const SizedBox(height: 18), action!],
+            ],
+          ),
+        ),
       ),
     );
   }
