@@ -187,15 +187,20 @@ class ChapterRepository {
     }
     if (pending.isEmpty) return out;
 
-    for (var i = 0; i < pending.length; i += 5) {
-      final batch = pending.skip(i).take(5).toList();
-      final got = await _lane.run(() async {
-        try {
-          return await AppApi.instance.fetchChapters(batch, bookId, maxRounds: singleRound ? 1 : 2);
-        } catch (_) {
-          return <String, String>{};
-        }
-      }, lowPriority: true);
+    // 一批 20 章（接口单次可带 30），并发由 AppApi 的闸门控制。
+    // 这里不再经过 _lane：下载是长任务，如果占着串行通道，阅读会被卡住几十秒。
+    for (var i = 0; i < pending.length; i += 20) {
+      final batch = pending.skip(i).take(20).toList();
+      Map<String, String> got;
+      try {
+        got = await AppApi.instance.fetchChapters(
+          batch,
+          bookId,
+          maxRounds: singleRound ? 1 : 2,
+        );
+      } catch (_) {
+        got = const {};
+      }
       for (final id in batch) {
         final text = got[id];
         if (text == null) continue;
@@ -235,7 +240,6 @@ class ChapterRepository {
 class _Lane {
   final List<_LaneTask> _queue = [];
   bool _busy = false;
-  DateTime? _last;
 
   Future<T> run<T>(Future<T> Function() action, {bool lowPriority = false}) {
     final task = _LaneTask(() async => action(), lowPriority);
@@ -260,17 +264,10 @@ class _Lane {
     _busy = true;
     while (_queue.isNotEmpty) {
       final task = _queue.removeAt(0);
-      final last = _last;
-      if (last != null) {
-        final wait = const Duration(seconds: 6) - DateTime.now().difference(last);
-        if (wait > Duration.zero) await Future<void>.delayed(wait);
-      }
       try {
         task.complete(await task.action());
       } catch (e, st) {
         task.fail(e, st);
-      } finally {
-        _last = DateTime.now();
       }
     }
     _busy = false;

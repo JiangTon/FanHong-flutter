@@ -18,8 +18,14 @@ import '../models/library.dart';
 import 'chapter_repository.dart';
 import '../sources/fanqie/web_api.dart';
 
-/// 一次取几章：服务端耗时随章数涨，批次小一点阅读请求也排得进来
-const int _batch = 5;
+/// 一次取几章。接口单次可带 30 章，取 20 是折中：批太少网络往返占比高，
+/// 批太大单次失败的重试代价高。
+const int _batch = 20;
+
+/// 同时在飞几批。实测同一设备并发会掉章，所以固定 1（串行），
+/// 速度靠压缩请求间隔拿到（6 秒 → 0.7 秒）。
+const int _waves = 1;
+
 const int _maxErrors = 3;
 
 class OfflineRepository extends ChangeNotifier {
@@ -249,35 +255,53 @@ class OfflineRepository extends ChangeNotifier {
       }
       await _store(item);
 
-      for (var i = 0; i < pending.length; i += _batch) {
+      // 按窗口推进：一次提交 _waves 批，全部回来再写盘、报进度。
+      // 写盘仍是串行的（保证 meta.json 不被并发写坏），但网络请求是并行的。
+      var index = 0;
+      while (index < pending.length) {
         if (_pause[bookId] == true || _deleted[bookId] == true) break;
-        final batch = pending.skip(i).take(_batch).toList();
-        final ids = batch.map((e) => e.id).toList();
-        Map<String, ChapterContent> got;
-        try {
-          got = await ChapterRepository.instance.fetchMany(ids, bookId, singleRound: true);
-          errors = 0;
-        } catch (e) {
+
+        final wave = <List<Chapter>>[];
+        for (var k = 0; k < _waves && index < pending.length; k++) {
+          final end = index + _batch < pending.length ? index + _batch : pending.length;
+          wave.add(pending.sublist(index, end));
+          index = end;
+        }
+
+        final results = await Future.wait([
+          for (final batch in wave)
+            ChapterRepository.instance
+                .fetchMany(batch.map((e) => e.id).toList(), bookId)
+                .catchError((Object _) => <String, ChapterContent>{}),
+        ]);
+
+        var waveFailed = 0;
+        for (var w = 0; w < wave.length; w++) {
+          final got = results[w];
+          for (final ch in wave[w]) {
+            final data = got[ch.id];
+            if (data == null) {
+              item.failed++;
+              waveFailed++;
+            } else {
+              await _writeChapter(bookId, ch.id, data);
+              item.done++;
+            }
+          }
+        }
+
+        if (waveFailed > 0) {
           errors++;
           if (errors >= _maxErrors) {
             item
               ..state = OfflineState.error
-              ..error = '$e';
+              ..error = '连续 ${_maxErrors} 批没有取到正文，可能被限流，稍后再试';
             await _store(item);
             return;
           }
-          await Future<void>.delayed(const Duration(seconds: 6));
-          i -= _batch;
-          continue;
-        }
-        for (final id in ids) {
-          final data = got[id];
-          if (data == null) {
-            item.failed++;
-          } else {
-            await _writeChapter(bookId, id, data);
-            item.done++;
-          }
+          await Future<void>.delayed(const Duration(milliseconds: 800));
+        } else {
+          errors = 0;
         }
         await _store(item);
       }

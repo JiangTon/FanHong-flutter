@@ -4,6 +4,7 @@
 /// 对应 fanqie-desktop 的 appapi.rs；签名与加解密细节见 crypto/。
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -41,7 +42,7 @@ const List<String> _deviceBrands = [
   'realme', 'Xiaomi', 'Huawei', 'OPPO', 'vivo', 'samsung', 'OnePlus', 'google', 'Redmi', 'HONOR', 'motorola', 'POCO',
 ];
 
-const Duration _interval = Duration(seconds: 6);
+/// 单次批量请求最多取多少章。接口单次上限就是 30，取满可以减少请求次数。
 const int _batchSize = 30;
 
 class _Device {
@@ -317,11 +318,77 @@ class AppApi {
   }
 
   // ------------------------------------------------------------------ 请求
-  Future<void> _throttle() async {
-    final last = _lastRequest;
-    if (last == null) return;
-    final wait = _interval - DateTime.now().difference(last);
-    if (wait > Duration.zero) await Future<void>.delayed(wait);
+
+  /// 批次之间的基础间隔。
+  ///
+  /// 实测（同一设备、每批 30 章）：300/500ms 会大面积掉章，750ms 起单轮就能全过。
+  /// 取 800ms 留余量；被限流时会自动放大，恢复后再压回来。
+  /// 被限流时 [requestInterval] 会自动放大，恢复后再慢慢压回来。
+  static const Duration _baseInterval = Duration(milliseconds: 800);
+  static const Duration _maxInterval = Duration(seconds: 5);
+
+  Duration _interval = _baseInterval;
+  int _okStreak = 0;
+
+  /// 当前生效的间隔。想让下载更慢/更保守，把它调大即可。
+  Duration get requestInterval => _interval;
+  set requestInterval(Duration value) {
+    _interval = value;
+    _okStreak = 0;
+  }
+
+  /// 并发请求上限。真正限制吞吐的是间隔，这里只防止短时间堆太多连接。
+  int maxConcurrent = 6;
+
+  int _active = 0;
+  Future<void> _throttleTail = Future<void>.value();
+
+  /// 一批拿到了内容：连续成功后把间隔往回收
+  void _noteBatchOk() {
+    _okStreak++;
+    if (_okStreak >= 5 && _interval > _baseInterval) {
+      final next = (_interval.inMilliseconds * 0.75).round();
+      _interval = Duration(milliseconds: next < _baseInterval.inMilliseconds ? _baseInterval.inMilliseconds : next);
+      _okStreak = 0;
+    }
+  }
+
+  /// 一批什么都没拿到：多半是被限流，放大间隔
+  void _noteBatchEmpty() {
+    _okStreak = 0;
+    final next = (_interval.inMilliseconds * 1.6).round();
+    _interval = Duration(milliseconds: next > _maxInterval.inMilliseconds ? _maxInterval.inMilliseconds : next);
+  }
+
+  /// 串行化「按间隔放行」这段逻辑：并发时也要保证相邻两次请求不挤在一起
+  Future<void> _throttle() {
+    final interval = requestInterval;
+    if (interval <= Duration.zero) return Future<void>.value();
+    final completer = Completer<void>();
+    final prev = _throttleTail;
+    _throttleTail = completer.future;
+    return prev.then((_) async {
+      final last = _lastRequest;
+      if (last != null) {
+        final wait = interval - DateTime.now().difference(last);
+        if (wait > Duration.zero) await Future<void>.delayed(wait);
+      }
+      _lastRequest = DateTime.now();
+      if (!completer.isCompleted) completer.complete();
+    });
+  }
+
+  /// 并发闸门：最多 [maxConcurrent] 个请求同时在飞
+  Future<T> _gated<T>(Future<T> Function() action) async {
+    while (_active >= maxConcurrent) {
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+    }
+    _active++;
+    try {
+      return await action();
+    } finally {
+      _active--;
+    }
   }
 
   Future<HttpResult> _signedGet(String url, {int timeoutSec = 30}) async {
@@ -334,6 +401,14 @@ class AppApi {
 
   Future<Map<String, String>> _fetchBatch(List<String> itemIds, String bookId) async {
     final ready = await _ready();
+    return _gated(() => _fetchBatchInner(itemIds, bookId, ready));
+  }
+
+  Future<Map<String, String>> _fetchBatchInner(
+    List<String> itemIds,
+    String bookId,
+    ({_Device device, List<int> key}) ready,
+  ) async {
     await _throttle();
     final url = '$appBase/reader/batch_full/v?'
         '${_buildQuery(ready.device, [
@@ -388,47 +463,97 @@ class AppApi {
   }
 
   /// 批量取章节正文 xhtml：{ 章节 id → xhtml }，拿不到的章节不在结果里
-  Future<Map<String, String>> fetchChapters(List<String> itemIds, String bookId, {int maxRounds = 3}) async {
+  /// 批量取正文。
+  ///
+  /// 批次按 [concurrency] 个窗口提交，默认 1（串行）。
+  ///
+  /// 实测：同一设备同时飞 2 个批次、间隔 700ms 就会掉章，所以提速靠的是
+  /// 「把间隔从 6 秒压到 0.7 秒」而不是并发。真的要多路并发，得配多台设备。
+  /// 拿不到的章节进入下一轮补取，退避时间随轮次递增。
+  Future<Map<String, String>> fetchChapters(
+    List<String> itemIds,
+    String bookId, {
+    int maxRounds = 3,
+    int concurrency = 1,
+  }) async {
     final pending = itemIds.where((s) => s.isNotEmpty).toList();
     final result = <String, String>{};
     if (pending.isEmpty) return result;
+
     var queue = pending;
     for (var round = 0; round < maxRounds; round++) {
       if (queue.isEmpty) break;
       if (round > 0) {
-        await Future<void>.delayed(const Duration(seconds: 8));
+        // 上一轮有缺口才等：第 1 轮补取等 3 秒，第 2 轮等 6 秒
+        await Future<void>.delayed(Duration(seconds: 3 + round * 3));
       }
-      final missing = <String>[];
+
+      final batches = <List<String>>[];
       for (var n = 0; n * _batchSize < queue.length; n++) {
-        final batch = queue.skip(n * _batchSize).take(_batchSize).toList();
-        if (n > 0) await _throttle();
-        Map<String, String> got;
-        try {
-          got = await _fetchBatch(batch, bookId);
-        } on HttpError catch (e) {
-          if (e.message.contains('空响应')) {
-            await Future<void>.delayed(const Duration(seconds: 8));
-            _device = await _registerDevice();
-            _key = null;
-            await _registerKey();
-            await _saveCache();
-            got = await _fetchBatch(batch, bookId);
-          } else if (e.message.contains('密钥失效')) {
-            await _resetKey();
-            got = await _fetchBatch(batch, bookId);
-          } else {
-            rethrow;
-          }
-        }
-        for (final id in batch) {
-          if (!got.containsKey(id)) missing.add(id);
-        }
-        result.addAll(got);
+        batches.add(queue.skip(n * _batchSize).take(_batchSize).toList());
       }
-      queue = missing;
+
+      for (var i = 0; i < batches.length; i += concurrency) {
+        final window = batches.skip(i).take(concurrency).toList();
+        final got = await Future.wait(window.map((b) => _fetchBatchSafe(b, bookId)));
+        for (final chunk in got) {
+          result.addAll(chunk);
+        }
+      }
+
+      queue = queue.where((id) => !result.containsKey(id)).toList();
     }
     return result;
   }
+
+  /// 单批 + 自愈。并发时多个批次可能同时撞上「设备失效」，用锁保证只恢复一次。
+  Future<Map<String, String>> _fetchBatchSafe(List<String> batch, String bookId) async {
+    try {
+      final got = await _fetchBatch(batch, bookId);
+      if (got.isEmpty) {
+        _noteBatchEmpty();
+      } else {
+        _noteBatchOk();
+      }
+      return got;
+    } on HttpError catch (e) {
+      final message = e.message;
+      if (message.contains('空响应')) {
+        await _recoverDevice();
+        return _fetchBatch(batch, bookId);
+      }
+      if (message.contains('密钥失效')) {
+        await _recoverKey();
+        return _fetchBatch(batch, bookId);
+      }
+      // 网络抖动之类的：这一批记为未取到，交给下一轮
+      _noteBatchEmpty();
+      return const {};
+    }
+  }
+
+  Future<void>? _recoveringDevice;
+  Future<void>? _recoveringKey;
+
+  Future<void> _recoverDevice() => _recoveringDevice ??= () async {
+        try {
+          await Future<void>.delayed(const Duration(seconds: 2));
+          _device = await _registerDevice();
+          _key = null;
+          await _registerKey();
+          await _saveCache();
+        } finally {
+          _recoveringDevice = null;
+        }
+      }();
+
+  Future<void> _recoverKey() => _recoveringKey ??= () async {
+        try {
+          await _resetKey();
+        } finally {
+          _recoveringKey = null;
+        }
+      }();
 
   /// 网页站同源挂载的 App 接口：部分接口只在 fanqienovel.com/reading 下提供
   /// （fanqie-assistant 的搜索 tab 就是这么调的）
