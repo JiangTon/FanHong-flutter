@@ -1,12 +1,12 @@
 /// 红果官网短剧数据的取数与缓存。
 ///
-/// 官网 SSR 通道稳定且无需签名，作为短剧页主数据源；失败时才回退到
-/// 原来的番茄题材聚合（DramaRepository.featured），保证界面不空白。
+/// 短剧页的数据全部来自 hongguoduanju.com：分类、榜单、搜索 API、详情、
+/// 分集 vid。通道无需签名；失败就直接把错误交给页面，不伪装成空结果，
+/// 也不走番茄网关——短剧数据只有这一个来源。
 library;
 
 import '../models/drama.dart';
 import '../sources/fanqie/hongguo_web_api.dart';
-import 'drama_repository.dart';
 
 class HongguoRepository {
   HongguoRepository._();
@@ -19,56 +19,48 @@ class HongguoRepository {
   final Map<String, _Entry<Drama>> _details = {};
   final Map<String, Future<HongguoPage>> _inflight = {};
 
-  /// 分类推荐。官网失败时回退到番茄题材聚合。
+  /// 分类推荐
   Future<HongguoPage> category({int page = 1, bool refresh = false}) async {
-    final key = 'category/$page';
-    final hit = _fresh(_pages[key]);
-    if (hit != null && !refresh) return hit;
-    try {
-      final result = await _dedupe(key, () => HongguoWebApi.instance.category(page: page));
-      _pages[key] = _Entry(result);
-      return result;
-    } catch (_) {
-      if (page > 1) rethrow;
-      // 首页兜底：用旧的多题材聚合，包成单页
-      final fallback = await DramaRepository.instance.featured(refresh: refresh);
-      return HongguoPage(items: fallback, page: 1, totalPages: 1, total: fallback.length);
-    }
+    return _loadPage('category/$page', () => HongguoWebApi.instance.category(page: page), refresh);
   }
 
-  /// 榜单。官网失败时不静默伪装成功，交给页面显示错误 + 重试。
+  /// 榜单
   Future<HongguoPage> rank(String route, {int page = 1, bool refresh = false}) async {
-    final key = 'rank/$route/$page';
-    final hit = _fresh(_pages[key]);
-    if (hit != null && !refresh) return hit;
-    final result = await _dedupe(key, () => HongguoWebApi.instance.rank(route, page: page));
-    _pages[key] = _Entry(result);
-    return result;
+    return _loadPage('rank/$route/$page', () => HongguoWebApi.instance.rank(route, page: page), refresh);
   }
 
-  /// 详情（含分集 vid）。优先官网，失败时回退番茄详情。
+  /// 搜索（官网搜索 API，10 条/页）
+  Future<HongguoPage> search(String keyword, {int page = 1, bool refresh = false}) async {
+    final query = keyword.trim();
+    if (query.isEmpty) return const HongguoPage(items: [], page: 1, totalPages: 0);
+    return _loadPage('search/$query/$page', () => HongguoWebApi.instance.search(query, page: page), refresh);
+  }
+
+  /// 详情（含分集 vid）
   Future<Drama> detail(String seriesId, {Drama? preview, bool refresh = false}) async {
     final hit = _fresh(_details[seriesId]);
     if (hit != null && !refresh) return _merge(hit, preview);
-    try {
-      final drama = await HongguoWebApi.instance.detail(seriesId);
-      _details[seriesId] = _Entry(drama);
-      return _merge(drama, preview);
-    } catch (_) {
-      final fallback = await DramaRepository.instance.detail(seriesId, refresh: refresh);
-      return _merge(fallback, preview);
-    }
+    final drama = await HongguoWebApi.instance.detail(seriesId);
+    _details[seriesId] = _Entry(drama);
+    return _merge(drama, preview);
   }
 
-  /// 官网分集 vid → 选集列表；没有 vid 时回退番茄目录。
-  Future<List<DramaEpisode>> episodes(Drama drama) async {
-    if (drama.vids.isNotEmpty) {
-      return [
+  /// 官网分集 vid → 选集列表
+  List<DramaEpisode> episodes(Drama drama) => [
         for (var i = 0; i < drama.vids.length; i++)
           DramaEpisode(id: drama.vids[i], title: '第${i + 1}集', index: i),
       ];
-    }
-    return DramaRepository.instance.episodes(drama.id);
+
+  Future<HongguoPage> _loadPage(
+    String key,
+    Future<HongguoPage> Function() loader,
+    bool refresh,
+  ) async {
+    final hit = _fresh(_pages[key]);
+    if (hit != null && !refresh) return hit;
+    final result = await _dedupe(key, loader);
+    _pages[key] = _Entry(result);
+    return result;
   }
 
   Future<HongguoPage> _dedupe(String key, Future<HongguoPage> Function() loader) {
@@ -83,7 +75,7 @@ class HongguoRepository {
 
   /// 列表卡片字段更全时（榜单热度/名次）保留下来，详情只补 intro/vids
   static Drama _merge(Drama detail, Drama? preview) {
-    if (preview == null || !preview.isWeb) return detail;
+    if (preview == null) return detail;
     return Drama(
       id: detail.id,
       title: detail.title.isNotEmpty ? detail.title : preview.title,

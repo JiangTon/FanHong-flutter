@@ -141,11 +141,6 @@ class _DiscoverPageState extends State<DiscoverPage> with AutomaticKeepAliveClie
       children: [
         PageHeader(
           title: '发现',
-          subtitle: isCategoryTab
-              ? '按分类找书 · 男女频 × 阅读榜 / 新书榜'
-              : loading && books == null
-                  ? '正在挑今天的好故事…'
-                  : '${_currentBoard.name} · ${_category?.name ?? '全部'} · 共 ${books?.length ?? 0} 本',
           trailing: _SearchHint(onTap: () => shellTab.value = 1),
         ),
         if (isCategoryTab)

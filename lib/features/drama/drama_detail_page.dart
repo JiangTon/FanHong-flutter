@@ -1,9 +1,7 @@
-/// 短剧详情：简介、主演、评分、选集。
+/// 短剧详情：红果官网下发的简介、评分、演员、选集。
 ///
-/// 两种来源分开处理：
-/// - 红果官网（isWeb）：详情与分集 vid 来自 SSR，HTTP 层不给播放地址，
-///   但官网 `/player/<series_id>` 播放页是真实可用的，提供浏览器入口。
-/// - 番茄 App 网关：单集可解出视频模型，点开是信息面板（时长/清晰度/vid）。
+/// 所有数据来自 hongguoduanju.com。播放地址由官方播放器在播放页里换取，
+/// HTTP 层只有分集 vid，所以这里展示选集并提供「在浏览器打开官方播放页」。
 library;
 
 import 'package:flutter/material.dart';
@@ -11,7 +9,6 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/models/drama.dart';
-import '../../data/repositories/drama_repository.dart';
 import '../../data/repositories/hongguo_repository.dart';
 import '../../data/sources/fanqie/hongguo_web_api.dart';
 import '../../ui/theme/app_theme.dart';
@@ -44,35 +41,19 @@ class _DramaDetailPageState extends State<DramaDetailPage> {
     _load();
   }
 
-  bool get _isWeb => widget.preview?.isWeb ?? false;
-
   Future<void> _load() async {
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      if (_isWeb) {
-        final drama = await HongguoRepository.instance.detail(widget.dramaId, preview: widget.preview);
-        final episodes = await HongguoRepository.instance.episodes(drama);
-        if (!mounted) return;
-        setState(() {
-          _drama = drama;
-          _episodes = episodes;
-          _loading = false;
-        });
-      } else {
-        final results = await Future.wait([
-          DramaRepository.instance.detail(widget.dramaId),
-          DramaRepository.instance.episodes(widget.dramaId),
-        ]);
-        if (!mounted) return;
-        setState(() {
-          _drama = results[0] as Drama;
-          _episodes = results[1] as List<DramaEpisode>;
-          _loading = false;
-        });
-      }
+      final drama = await HongguoRepository.instance.detail(widget.dramaId, preview: widget.preview);
+      if (!mounted) return;
+      setState(() {
+        _drama = drama;
+        _episodes = HongguoRepository.instance.episodes(drama);
+        _loading = false;
+      });
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -136,16 +117,15 @@ class _DramaDetailPageState extends State<DramaDetailPage> {
               style: serifStyle(size: 15.5, weight: FontWeight.w600, color: c.textPrimary),
             ),
           ),
-          if (_isWeb)
-            Padding(
-              padding: const EdgeInsets.only(right: 6),
-              child: AppButton(
-                label: '在浏览器观看',
-                dense: true,
-                icon: Icons.open_in_new,
-                onPressed: _openPlayer,
-              ),
+          Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: AppButton(
+              label: '在浏览器观看',
+              dense: true,
+              icon: Icons.open_in_new,
+              onPressed: _openPlayer,
             ),
+          ),
           if (drama != null && drama.id.isNotEmpty)
             IconAction(
               icon: Icons.link,
@@ -265,28 +245,20 @@ class _DramaDetailPageState extends State<DramaDetailPage> {
           runSpacing: 8,
           children: [
             for (final ep in _episodes)
-              _EpisodeChip(
-                episode: ep,
-                onTap: () => _showEpisode(ep),
-              ),
+              _EpisodeChip(episode: ep, onTap: () => _showEpisode(ep)),
           ],
         ),
         const SizedBox(height: 16),
-        if (_isWeb) ...[
-          AppButton(
-            label: '在浏览器打开官方播放页',
-            icon: Icons.open_in_new,
-            dense: true,
-            onPressed: _openPlayer,
-          ),
-          const SizedBox(height: 10),
-        ],
+        AppButton(
+          label: '在浏览器打开官方播放页',
+          icon: Icons.open_in_new,
+          dense: true,
+          onPressed: _openPlayer,
+        ),
+        const SizedBox(height: 10),
         Text(
-          _isWeb
-              ? '官网只下发每集的视频编号（vid），播放地址由官方播放器在页面里换取。'
-                  '桌面客户端不内嵌官方播放器，点上方按钮可在浏览器中观看。'
-              : '播放由番茄客户端的播放器通道提供，桌面端拿到的是每集的视频编号，'
-                  '没有可直接播放的地址。这里可以查看每集的时长与清晰度。',
+          '官网只下发每集的视频编号（vid），播放地址在官方播放页里换取。'
+          '桌面客户端不内嵌官方播放器，点上方按钮可在浏览器中观看。',
           style: TextStyle(fontSize: 10.5, height: 1.8, color: c.textSecondary.withValues(alpha: 0.8)),
         ),
       ],
@@ -298,12 +270,7 @@ class _DramaDetailPageState extends State<DramaDetailPage> {
       context: context,
       backgroundColor: context.colors.bgPrimary,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
-      builder: (context) => _EpisodeSheet(
-        dramaId: widget.dramaId,
-        episode: ep,
-        cover: _drama?.cover ?? '',
-        web: _isWeb,
-      ),
+      builder: (context) => _EpisodeSheet(dramaId: widget.dramaId, episode: ep),
     );
   }
 
@@ -384,60 +351,17 @@ class _EpisodeChipState extends State<_EpisodeChip> {
   }
 }
 
-/// 单集信息面板
-class _EpisodeSheet extends StatefulWidget {
-  const _EpisodeSheet({required this.dramaId, required this.episode, required this.cover, required this.web});
+/// 单集面板：展示官网下发的 vid + 浏览器播放入口
+class _EpisodeSheet extends StatelessWidget {
+  const _EpisodeSheet({required this.dramaId, required this.episode});
 
   final String dramaId;
   final DramaEpisode episode;
-  final String cover;
-  final bool web;
-
-  @override
-  State<_EpisodeSheet> createState() => _EpisodeSheetState();
-}
-
-class _EpisodeSheetState extends State<_EpisodeSheet> {
-  DramaVideo? _video;
-  bool _loading = true;
-  bool _failed = false;
-
-  @override
-  void initState() {
-    super.initState();
-    if (!widget.web) _load();
-  }
-
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _failed = false;
-    });
-    try {
-      final video = await DramaRepository.instance.video(widget.dramaId, widget.episode.id);
-      if (!mounted) return;
-      setState(() {
-        _video = video;
-        _loading = false;
-        _failed = video == null;
-      });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _loading = false;
-        _failed = true;
-      });
-    }
-  }
-
-  Future<void> _openPlayer() async {
-    await launchUrl(Uri.parse(HongguoWebApi.playerUrl(widget.dramaId)), mode: LaunchMode.externalApplication);
-  }
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final ep = widget.episode;
+    final ep = episode;
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 18, 24, 24),
       child: Column(
@@ -447,117 +371,33 @@ class _EpisodeSheetState extends State<_EpisodeSheet> {
           Row(
             children: [
               Text(ep.label, style: serifStyle(size: 16, weight: FontWeight.w600, color: c.textPrimary)),
-              const SizedBox(width: 10),
-              if (ep.needPay)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: c.accent.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Text('需付费', style: TextStyle(fontSize: 10, color: c.accent)),
-                ),
               const Spacer(),
               IconAction(icon: Icons.close, onPressed: () => Navigator.of(context).pop()),
             ],
           ),
           const SizedBox(height: 14),
-          if (widget.web) ...[
-            Text(
-              '这一集的视频编号（vid）由官网下发，播放地址在官方播放页里换取。',
-              style: TextStyle(fontSize: 12, height: 1.7, color: c.textSecondary),
-            ),
-            const SizedBox(height: 8),
-            SelectableText('vid ${ep.id}', style: TextStyle(fontSize: 10.5, color: c.textTertiary)),
-            const SizedBox(height: 12),
-            AppButton(
-              label: '在浏览器观看这一部',
-              icon: Icons.open_in_new,
-              dense: true,
-              onPressed: _openPlayer,
-            ),
-          ] else if (_loading)
-            Row(
-              children: [
-                const SizedBox(
-                  width: 14,
-                  height: 14,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-                const SizedBox(width: 10),
-                Text('正在取这一集的视频信息…', style: TextStyle(fontSize: 12, color: c.textSecondary)),
-              ],
-            )
-          else if (_failed)
-            Text(
-              '这一集没有返回可用的视频信息，可能是会员集或已下架。',
-              style: TextStyle(fontSize: 12, height: 1.7, color: c.textSecondary),
-            )
-          else
-            _videoInfo(c, _video!),
+          Text(
+            '这一集的视频编号（vid）由官网下发，播放地址在官方播放页里换取。',
+            style: TextStyle(fontSize: 12, height: 1.7, color: c.textSecondary),
+          ),
+          const SizedBox(height: 8),
+          SelectableText('vid ${ep.id}', style: TextStyle(fontSize: 10.5, color: c.textTertiary)),
+          const SizedBox(height: 12),
+          AppButton(
+            label: '在浏览器观看这一部',
+            icon: Icons.open_in_new,
+            dense: true,
+            onPressed: () async {
+              await launchUrl(Uri.parse(HongguoWebApi.playerUrl(dramaId)), mode: LaunchMode.externalApplication);
+            },
+          ),
           const SizedBox(height: 16),
           Text(
-            widget.web
-                ? '官网播放页在浏览器中打开后即可选集观看；桌面客户端只展示元数据，不内嵌官方播放器。'
-                : '番茄把播放地址交给客户端的播放器 SDK 用视频编号换取，接口层不直接给地址；'
-                    '所以这个客户端能浏览剧集与每集信息，播放仍在官方 App 里完成。',
+            '官网播放页在浏览器中打开后即可选集观看；桌面客户端只展示元数据，不内嵌官方播放器。',
             style: TextStyle(fontSize: 10.5, height: 1.85, color: c.textSecondary.withValues(alpha: 0.85)),
           ),
         ],
       ),
     );
   }
-
-  Widget _videoInfo(AppColors c, DramaVideo video) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            _badge(c, '时长', video.durationText.isEmpty ? '—' : video.durationText),
-            _badge(c, '清晰度', video.qualityText.isEmpty ? '—' : video.qualityText),
-            _badge(c, '画面', video.width > 0 ? '${video.width}×${video.height}' : '—'),
-          ],
-        ),
-        const SizedBox(height: 14),
-        Row(
-          children: [
-            Expanded(
-              child: SelectableText(
-                '视频编号 ${video.vid}',
-                style: TextStyle(fontSize: 10.5, color: c.textSecondary),
-              ),
-            ),
-            AppButton(
-              label: '复制编号',
-              dense: true,
-              kind: AppButtonKind.ghost,
-              onPressed: () async {
-                await Clipboard.setData(ClipboardData(text: video.vid));
-                if (mounted) showToast(context, '已复制');
-              },
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Widget _badge(AppColors c, String label, String value) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(
-          color: c.bgCard,
-          borderRadius: BorderRadius.circular(6),
-          border: Border.all(color: c.border),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text('$label ', style: TextStyle(fontSize: 10.5, color: c.textSecondary)),
-            Text(value, style: TextStyle(fontSize: 11.5, color: c.textPrimary, fontWeight: FontWeight.w500)),
-          ],
-        ),
-      );
 }

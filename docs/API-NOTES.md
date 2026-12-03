@@ -356,7 +356,8 @@ README 明确写「本仓库只用于发布安装包，不包含源代码」。�
 | 官网榜单 | `hongguoduanju.com/rank/<route>` → `loaderData['rank_<route>/page'].content.rankList` | 无 | ✅ 可用，20/页，4 个榜（hot-drama / hot-real-drama / hot-comic-drama / hot-ai-drama） |
 | 官网详情 | `hongguoduanju.com/detail?series_id=<id>` → `loaderData['detail_page'].seriesDetail`（含 `vid_list`） | 无 | ✅ 可用，5 个免费集 vid |
 | 官网播放页 | `hongguoduanju.com/player/<series_id>` | 无 | ✅ HTTP 200，浏览器可打开（`protectedPlayback: true`） |
-| 官网搜索 | `hongguoduanju.com/search/<kw>?page=N` | 无 | ❌ 页面无 SSR 数据（客户端渲染），仍用番茄 App 搜索 |
+| 官网搜索页 | `hongguoduanju.com/search/<kw>?page=N` | 无 | ❌ 页面无 SSR 数据（客户端渲染），不要从页面抠 |
+| 官网搜索 API | `hongguoduanju.com/api/search/result?aid=8662&query=<词>&page=N` | 无 | ✅ 可用，10 条/页、20 页；`searchList[].video_data` 是完整 series_* 字段族；分页 `totalCount` / `pageNum` / `totalPages` / `hasMore` |
 | App 搜索 | `api5-normal-sinfonlinea.fqnovel.com/reading/bookapi/search/tab/v` | x-gorgon/x-medusa/x-helios | ⚠️ 写死设备指纹 → 200 空 body |
 | 播放取源 | `multi_video_model/player/v1`、`preload/v1`、`video_model/v1`、`video_tab/...` | V5（x-medusa/x-helios）或 551（x-argus/x-ladon） | ❌ 200 空 body / PARAM_INVALID |
 | 匿名设备注册 | `log5-applog-lf.fqnovel.com/service/2/device_register/` | ttEncrypt（gzip+SHA512+AES-CBC） | ✅ 能拿到动态 device_id/iid |
@@ -373,15 +374,16 @@ README 明确写「本仓库只用于发布安装包，不包含源代码」。�
 **因此本项目采用「能用上的那部分」：**
 
 1. 新增 `lib/data/sources/fanqie/hongguo_web_api.dart` + `hongguo_repository.dart`，
-   用官网 SSR 做短剧页主数据源（分类推荐 / 4 个榜单 / 详情 / 分集 vid），
-   全部纯 HTTP GET、无需签名；官网失败时回退到原来的番茄题材聚合。
-   官网数据还带评分、热度、演员、标签、榜单名次，比番茄搜索卡片更全。
+   短剧页**全部数据都来自红果官网**：分类推荐 / 4 个榜单 / 详情 / 分集 vid /
+   搜索 API。全部纯 HTTP GET、无需签名；失败就把错误交给页面显示，不伪装空结果。
+   官网数据带评分、热度、演员、标签、榜单名次，比番茄搜索卡片更全。
 2. `Drama` 增加 `source` / `score` / `heatText` / `tags` / `rank` / `vids` / `webPath`，
    保持旧 JSON 兼容。
-3. 短剧详情页对官网来源提供「在浏览器打开官方播放页」（`url_launcher` 打开
+3. 短剧详情页提供「在浏览器打开官方播放页」（`url_launcher` 打开
    `hongguoduanju.com/player/<series_id>`）——这是实测可用、真正能看剧的入口；
    选集展示官网下发的 vid，不假装能直接播。
-4. 搜索框 / 题材词仍走番茄 App 网关（§7 已验证可用）。
+4. 旧番茄短剧通道（`drama_api.dart` / `drama_repository.dart`）保留在代码里但 UI 已不使用，
+   §7 的记录仍有效，供以后对照；`drama_live_test.dart` 已改为复核官网全链路。
 
 **SSR 解析要点（换机器调试别再踩）：**
 
@@ -395,6 +397,12 @@ README 明确写「本仓库只用于发布安装包，不包含源代码」。�
   UA 用普通浏览器 UA 即可，不需要 App UA。
 - 分类/榜单字段是两套：分类用 `series_id`/`series_name`/`series_cover`/`rating`/`celebrities`，
   榜单用 `seriesId`/`title`/`cover`/`scoreText`/`heatText`/`episodeVids`/`rank`。
+- 搜索 API 的坑：结果在 `searchList[].video_data`（跟番茄短剧卡一样是对象，不是数组），
+  少数条目的 `video_data` 为空、id 只在 `item.keyword`；id 是 6 位以上数字串。
+  服务端错误用 JSON 里的 `code`/`message` 返回，HTTP 仍是 200，别只看状态码。
+  需要带浏览器 UA + `Referer: https://hongguoduanju.com/`，否则可能被挡。
+- 官网详情的 `celebrities` 经常是空数组（演员只在列表/搜索卡片里有），
+  所以进详情时若详情演员为空要保留列表卡片的演员，别把信息抹掉。
 - `hongguoTV/server/provider.mjs` 里已用 `category_$`，而 `vendor/hongguo.cjs` 的
   `categoryData()` 还查旧的 `category_page`（已过期），榜单 `rankData()` 的
   `data-fn-args` 正则也已失效——以实测结构为准。

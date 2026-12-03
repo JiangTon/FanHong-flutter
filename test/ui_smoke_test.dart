@@ -48,7 +48,7 @@ void main() {
 
     // 搜索页
     await tester.tap(find.text('搜索').first);
-    await waitFor(tester, find.text('书名、作者、链接或书籍编号都能搜'));
+    await waitFor(tester, find.text('Enter 搜索'));
 
     // 书架页：未登录、无数据
     await tester.tap(find.text('书架').first);

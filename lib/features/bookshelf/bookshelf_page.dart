@@ -95,22 +95,11 @@ class _BookshelfPageState extends State<BookshelfPage> with AutomaticKeepAliveCl
       _Tab.history => '阅读历史',
       _Tab.offline => '离线书籍',
     };
-    final subtitle = switch (_tab) {
-      _Tab.shelf => shelf.items.isEmpty
-          ? '还没有收藏的书'
-          : '共 ${shelf.items.length} 本${offline.items.isEmpty ? '' : ' · ${offline.items.where((e) => e.state == OfflineState.done).length} 本已离线'}',
-      _Tab.history => _history.isEmpty ? '最近在读' : '最近读过的 ${_history.length} 本',
-      _Tab.offline => offline.items.isEmpty
-          ? '还没有下载的书'
-          : '${offline.items.where((e) => e.state == OfflineState.done).length} 本已下载完成，共 ${offline.items.length} 本',
-    };
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         PageHeader(
           title: title,
-          subtitle: subtitle,
           trailing: Row(
             children: [
               SegControl(

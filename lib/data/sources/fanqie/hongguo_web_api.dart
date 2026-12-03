@@ -56,6 +56,9 @@ class HongguoWebApi {
 
   static const String host = 'https://hongguoduanju.com';
 
+  static const String _searchUa = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
+      '(KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36';
+
   static const Map<String, String> _headers = {
     'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
         '(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
@@ -106,6 +109,59 @@ class HongguoWebApi {
       page: numOf(node['pageNum']).toInt() > 0 ? numOf(node['pageNum']).toInt() : page,
       totalPages: numOf(pagination['totalPages']).toInt(),
       total: numOf(pagination['total']).toInt(),
+    );
+  }
+
+  /// 官网搜索 API（搜索页本身是客户端渲染，SSR 里没有数据）。
+  ///
+  /// 实测 `GET /api/search/result?aid=8662&query=<词>&page=N`，10 条/页，
+  /// 返回 `searchList`，每条 `video_data` 里是完整的 series_* 字段族。
+  Future<HongguoPage> search(String keyword, {int page = 1}) async {
+    final query = keyword.trim();
+    if (query.isEmpty) return const HongguoPage(items: [], page: 1, totalPages: 0);
+    final url = '$host/api/search/result?${_query({
+          'aid': '8662',
+          'query': query,
+          'page': '$page',
+        })}';
+    final res = await HttpReq.get(url).withHeaders({
+      'User-Agent': _searchUa,
+      'Accept': 'application/json, text/plain, */*',
+      'Accept-Language': 'zh-CN,zh;q=0.9',
+      'Referer': '$host/',
+    }).send();
+    if (res.status != 200) throw HttpError('官网搜索返回 HTTP ${res.status}');
+    if (res.bytes.isEmpty) throw HttpError('官网搜索返回空响应');
+    return parseSearchPayload(res.json, fallbackPage: page);
+  }
+
+  /// 可单测：把 `/api/search/result` 的响应解析成分页结果。
+  static HongguoPage parseSearchPayload(Object? payload, {int fallbackPage = 1}) {
+    if (payload is! Map) throw HttpError('官网搜索返回异常数据');
+    final code = strOf(payload['code']);
+    if (code.isNotEmpty) throw HttpError('官网搜索暂不可用：$code ${strOf(payload['message'])}');
+    final list = payload['searchList'];
+    if (list is! List) throw HttpError('官网搜索没有结果列表');
+
+    final items = <Drama>[];
+    final seen = <String>{};
+    for (final row in list) {
+      if (row is! Map) continue;
+      var video = row['video_data'];
+      if (video is! Map || video.isEmpty) video = row;
+      final item = Map<String, dynamic>.from(video);
+      // 搜索结果里 series_id 偶尔只在 keyword 字段上
+      final id = _firstText([item['series_id'], row['series_id'], row['keyword']]);
+      if (id.isEmpty || !RegExp(r'^\d{6,}$').hasMatch(id) || !seen.add(id)) continue;
+      final drama = _fromSeries(item, id);
+      if (drama.title.isEmpty) continue;
+      items.add(drama);
+    }
+    return HongguoPage(
+      items: items,
+      page: numOf(payload['pageNum']).toInt() > 0 ? numOf(payload['pageNum']).toInt() : fallbackPage,
+      totalPages: numOf(payload['totalPages']).toInt(),
+      total: numOf(payload['totalCount']).toInt(),
     );
   }
 

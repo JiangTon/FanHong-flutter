@@ -1,9 +1,8 @@
-/// 短剧：红果官网分类推荐 / 热播榜 + 番茄搜索 + 竖版封面墙。
+/// 短剧：红果官网分类推荐 / 热播榜 / 搜索 + 竖版封面墙。
 ///
-/// 数据来源分两路：
-/// - 推荐页与四个榜单走 `HongguoRepository`（hongguoduanju.com 的 SSR，
-///   无需签名，带评分、热度、演员、分集 vid，见 hongguo_web_api.dart）。
-/// - 搜索框 / 题材词仍走番茄 App 网关，官网搜索页没有 SSR 数据。
+/// 所有数据都来自 hongguoduanju.com：
+/// - 推荐页与四个榜单走官网 SSR（无需签名，带评分、热度、演员、分集 vid）；
+/// - 搜索框 / 题材词走官网搜索 API `/api/search/result`。
 ///
 /// 播放流由官方客户端的播放器 SDK 用 vid 另取，HTTP 层不下发地址；
 /// 详情页会给出分集与「在浏览器打开官方播放页」的入口。
@@ -13,7 +12,6 @@ import 'package:flutter/material.dart';
 
 import '../../data/models/drama.dart';
 import '../../data/repositories/hongguo_repository.dart';
-import '../../data/sources/fanqie/drama_api.dart';
 import '../../data/sources/fanqie/hongguo_web_api.dart';
 import '../../ui/theme/app_theme.dart';
 import '../../ui/theme/tokens.dart';
@@ -118,7 +116,9 @@ class _DramaPageState extends State<DramaPage> with AutomaticKeepAliveClientMixi
     });
     try {
       final HongguoPage result;
-      if (channel.rankId == null) {
+      if (_searched) {
+        result = await HongguoRepository.instance.search(_keyword, page: page);
+      } else if (channel.rankId == null) {
         result = await HongguoRepository.instance.category(page: page);
       } else {
         result = await HongguoRepository.instance.rank(channel.rankId!, page: page);
@@ -150,13 +150,15 @@ class _DramaPageState extends State<DramaPage> with AutomaticKeepAliveClientMixi
       _loading = true;
       _searched = true;
       _keyword = query;
+      _page = 1;
       _error = null;
     });
     try {
-      final res = await DramaApi.instance.search(query);
+      final res = await HongguoRepository.instance.search(query, page: 1);
       if (!mounted) return;
       setState(() {
-        _list = res.list;
+        _list = res.items;
+        _totalPages = res.totalPages > 0 ? res.totalPages : 1;
         _loading = false;
       });
     } catch (e) {
@@ -179,9 +181,6 @@ class _DramaPageState extends State<DramaPage> with AutomaticKeepAliveClientMixi
       children: [
         PageHeader(
           title: '短剧',
-          subtitle: _searched
-              ? '「$_keyword」找到 ${_list.length} 部'
-              : (channel.rankId == null ? '红果官网分类推荐 · 一集三分钟，通勤刚好' : '红果官网${channel.label}榜 · 按热度排序'),
           trailing: _DramaSearchBox(
             controller: _controller,
             focus: _focus,
@@ -227,9 +226,6 @@ class _DramaPageState extends State<DramaPage> with AutomaticKeepAliveClientMixi
   }
 
   Widget? _pager(AppColors c) {
-    if (_searched) {
-      return _list.isEmpty ? null : Text('${_list.length} 部', style: uiStyle(size: 11, color: c.textTertiary));
-    }
     if (_totalPages <= 1) {
       return _list.isEmpty ? null : Text('${_list.length} 部', style: uiStyle(size: 11, color: c.textTertiary));
     }

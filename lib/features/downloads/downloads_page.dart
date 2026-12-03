@@ -120,7 +120,6 @@ class _DownloadsPageState extends State<DownloadsPage> with AutomaticKeepAliveCl
       children: [
         PageHeader(
           title: '下载与导出',
-          subtitle: '整本离线 · 导出 TXT / EPUB · 导入本地书与备份',
           trailing: SegControl(
             options: const ['离线下载', '本地与导出'],
             index: _tab,

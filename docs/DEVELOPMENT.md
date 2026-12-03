@@ -217,8 +217,14 @@ del "%APPDATA%\com.fanqie\fanhong\location.json"
 11. **听书**：按 fanqie-desktop 的听书条做（音色 / 跟读 / 续章 / 倍速），但数据层两处必须改——playinfo 现在是 POST 且不能带设备参数，音源是 CENC 加密的 Opus-in-MP4，于是顺带写了一个 MP4 盒子解析 + AES-CTR 解密器。见 API-NOTES 8。
 12. **红果官网 SSR 接入（v1.6.0）**：从 `hongguoTV` / `hongguo-drama` 两个开源项目里摸清接口清单，
     确认「官网 SSR 可用、App 播放签名不可用」。新增 `hongguo_web_api.dart`（分类 / 榜单 / 详情，
-    纯 HTTP GET 无签名）+ `hongguo_repository.dart`（缓存与降级），短剧页改用它做主数据源，
+    纯 HTTP GET 无签名）+ `hongguo_repository.dart`，短剧页改用它做主数据源，
     详情页加「在浏览器打开官方播放页」。详见 API-NOTES §11.1。
+13. **短剧数据全量切到红果 + 去掉页面副标题（v1.7.0）**：用户要求短剧页所有数据（含搜索）都走
+    hongguoduanju.com。从 `hongguo-drama/src/native/hongguo-search.js` 找到官网搜索 API
+    `/api/search/result`，实测可用（10 条/页、带分页）。`HongguoWebApi.search()` +
+    `parseSearchPayload()`（可单测）；短剧页搜索/翻页、详情页选集全部走官网，
+    移除 UI 对 `DramaApi` / `DramaRepository` 的依赖。同时按反馈把**所有页面标题下的副标题行**
+    （PageHeader.subtitle）去掉，只留标题本身；列表项里的 subtitle 保留。
 
 ## 6. 已修问题清单（按调试顺序）
 

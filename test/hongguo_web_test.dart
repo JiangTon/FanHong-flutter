@@ -66,6 +66,55 @@ void main() {
     });
   });
 
+  group('官网搜索 API 解析', () {
+    test('解析 video_data 字段族与 keyword 兜底 id', () {
+      final payload = {
+        'searchList': [
+          {
+            'doc_type': 23,
+            'name': '初见玫瑰',
+            'keyword': '7710503618658454553',
+            'video_data': {
+              'series_id': '7710503618658454553',
+              'series_title': '初见玫瑰',
+              'series_cover': r'https:\u002F\u002Fp6-novel.byteimg.com\u002Fa.image',
+              'series_intro': '简介',
+              'rating': 9.4,
+              'episode_cnt': 78,
+              'tags': ['爱情', '都市'],
+              'vid_list': ['v1_a', 'v1_b'],
+            },
+          },
+          // 有些条目没有 video_data，id 只在 keyword 上
+          {'keyword': '7688352674999176254', 'name': '总裁是我前女友'},
+          // 重复与非法 id 要被过滤
+          {'keyword': '7688352674999176254', 'name': '重复'},
+          {'keyword': 'abc', 'name': '非法 id'},
+        ],
+        'totalCount': 195,
+        'pageNum': 2,
+        'totalPages': 20,
+      };
+      final page = HongguoWebApi.parseSearchPayload(payload);
+      expect(page.items.length, 2);
+      expect(page.page, 2);
+      expect(page.totalPages, 20);
+      expect(page.total, 195);
+      expect(page.items.first.title, '初见玫瑰');
+      expect(page.items.first.score, '9.4');
+      expect(page.items.first.cover, 'https://p6-novel.byteimg.com/a.image');
+      expect(page.items.first.vids, ['v1_a', 'v1_b']);
+      expect(page.items.first.isWeb, isTrue);
+      expect(page.items[1].id, '7688352674999176254');
+    });
+
+    test('服务端错误与异常结构抛 HttpError', () {
+      expect(() => HongguoWebApi.parseSearchPayload({'code': 'ERROR', 'message': '忙'}), throwsA(isA<Exception>()));
+      expect(() => HongguoWebApi.parseSearchPayload('html'), throwsA(isA<Exception>()));
+      expect(() => HongguoWebApi.parseSearchPayload({'searchList': 'x'}), throwsA(isA<Exception>()));
+    });
+  });
+
   group('榜单与播放页', () {
     test('榜单路由白名单齐全，播放页链接拼装正确', () {
       expect(HongguoRank.all.length, 4);

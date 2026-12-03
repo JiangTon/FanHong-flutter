@@ -170,7 +170,7 @@ class _SearchPageState extends State<SearchPage> with AutomaticKeepAliveClientMi
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        PageHeader(title: '搜索', subtitle: '书名、作者、链接或书籍编号都能搜'),
+        const PageHeader(title: '搜索'),
         Expanded(
           child: LayoutBuilder(builder: (context, constraints) {
             final wide = constraints.maxWidth >= 900;
