@@ -314,6 +314,13 @@ class _BookGrid extends StatelessWidget {
 }
 
 // ------------------------------------------------------------------ 分类浏览
+/// 分类书库：性别 / 分类 / 阅读榜·新书榜 / 完结状态 / 排序 都不跳页。
+///
+/// 数据源是番茄网页的分类排行（每页 30 本、单分类共约 100 本）。
+/// 接口本身不支持「完结」「按字数/人气排序」，这些在客户端做——
+/// 所以一次取两页攒出池子，筛选后不至于只剩两三本。
+enum _LibSort { rank, words }
+
 class _CategoryBrowser extends StatefulWidget {
   const _CategoryBrowser();
 
@@ -327,12 +334,17 @@ class _CategoryBrowserState extends State<_CategoryBrowser> with AutomaticKeepAl
   String _mold = '2';
   late CategoryDef _category = _all.firstWhere((e) => e.male);
 
-  List<Book> _books = const [];
+  /// 已加载的原始列表（筛选前）
+  List<Book> _raw = const [];
   bool _hasMore = false;
   bool _loading = true;
   bool _moreLoading = false;
   int _page = 0;
   int _generation = 0;
+
+  /// null = 不限
+  bool? _finishedOnly;
+  _LibSort _sort = _LibSort.rank;
 
   @override
   bool get wantKeepAlive => true;
@@ -345,18 +357,45 @@ class _CategoryBrowserState extends State<_CategoryBrowser> with AutomaticKeepAl
 
   List<CategoryDef> get _visible => _all.where((e) => e.gender == _gender).toList();
 
+  List<Book> get _shown {
+    var list = _raw;
+    if (_finishedOnly != null) {
+      list = list.where((b) => b.finished == _finishedOnly).toList();
+    }
+    if (_sort == _LibSort.words) {
+      list = [...list]..sort((a, b) => b.wordCount.compareTo(a.wordCount));
+    }
+    return list;
+  }
+
   Future<void> _load(int page) async {
     final gen = ++_generation;
     setState(() {
       _loading = page == 0;
       _moreLoading = page > 0;
     });
-    final res = await WebApi.instance.categoryRanking('${_category.gender}_${_mold}_${_category.id}', page);
+
+    // 每次取两页：接口 30 本/页，攒到 60 本再做筛选与排序
+    final rankId = '${_category.gender}_${_mold}_${_category.id}';
+    final results = await Future.wait([
+      WebApi.instance.categoryRanking(rankId, page * 2),
+      WebApi.instance.categoryRanking(rankId, page * 2 + 1),
+    ]);
     if (!mounted || gen != _generation) return;
+
+    final seen = page == 0 ? <String>{} : _raw.map((e) => e.id).toSet();
+    final fresh = <Book>[];
+    var hasMore = false;
+    for (final res in results) {
+      for (final book in res.books) {
+        if (seen.add(book.id)) fresh.add(book);
+      }
+      hasMore = res.hasMore;
+    }
+
     setState(() {
-      final seen = _books.map((e) => e.id).toSet();
-      _books = page == 0 ? res.books : [..._books, ...res.books.where((b) => !seen.contains(b.id))];
-      _hasMore = res.hasMore;
+      _raw = page == 0 ? fresh : [..._raw, ...fresh];
+      _hasMore = hasMore;
       _loading = false;
       _moreLoading = false;
       _page = page;
@@ -364,16 +403,20 @@ class _CategoryBrowserState extends State<_CategoryBrowser> with AutomaticKeepAl
   }
 
   void _reset() {
-    _books = const [];
+    _raw = const [];
     _load(0);
   }
 
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    final c = context.colors;
+    final shown = _shown;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        // 性别 + 榜单维度
         Row(
           children: [
             for (final g in const [('1', '男频'), ('0', '女频')]) ...[
@@ -381,6 +424,7 @@ class _CategoryBrowserState extends State<_CategoryBrowser> with AutomaticKeepAl
                 label: g.$2,
                 active: _gender == g.$1,
                 onTap: () {
+                  if (_gender == g.$1) return;
                   setState(() {
                     _gender = g.$1;
                     _category = _visible.first;
@@ -390,12 +434,13 @@ class _CategoryBrowserState extends State<_CategoryBrowser> with AutomaticKeepAl
               ),
               const SizedBox(width: 8),
             ],
-            const Spacer(),
+            const SizedBox(width: 6),
             for (final m in const [('2', '阅读榜'), ('1', '新书榜')]) ...[
               PillTab(
                 label: m.$2,
                 active: _mold == m.$1,
                 onTap: () {
+                  if (_mold == m.$1) return;
                   setState(() => _mold = m.$1);
                   _reset();
                 },
@@ -405,34 +450,86 @@ class _CategoryBrowserState extends State<_CategoryBrowser> with AutomaticKeepAl
           ],
         ),
         const SizedBox(height: 10),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
+        // 分类：铺满换行，一屏看全
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            for (final cat in _visible)
-              PillTab(
-                label: cat.name,
-                active: _category.id == cat.id && _category.gender == cat.gender,
-                onTap: () {
-                  if (_category.id == cat.id) return;
-                  setState(() => _category = cat);
-                  _reset();
-                },
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text('分类', style: TextStyle(fontSize: 11.5, color: c.textSecondary)),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 8,
+                children: [
+                  for (final cat in _visible)
+                    PillTab(
+                      label: cat.name,
+                      active: _category.id == cat.id && _category.gender == cat.gender,
+                      onTap: () {
+                        if (_category.id == cat.id) return;
+                        setState(() => _category = cat);
+                        _reset();
+                      },
+                    ),
+                ],
               ),
+            ),
           ],
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 10),
+        // 完结状态 + 排序
+        Row(
+          children: [
+            for (final f in const [(null, '全部'), (true, '已完结'), (false, '连载中')]) ...[
+              PillTab(
+                label: f.$2,
+                active: _finishedOnly == f.$1,
+                onTap: () => setState(() => _finishedOnly = f.$1),
+              ),
+              const SizedBox(width: 6),
+            ],
+            const SizedBox(width: 10),
+            Text('排序', style: TextStyle(fontSize: 11.5, color: c.textSecondary)),
+            const SizedBox(width: 8),
+            for (final s in const [(_LibSort.rank, '榜单'), (_LibSort.words, '字数')]) ...[
+              PillTab(
+                label: s.$2,
+                active: _sort == s.$1,
+                onTap: () => setState(() => _sort = s.$1),
+              ),
+              const SizedBox(width: 6),
+            ],
+            const Spacer(),
+            Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: Text(
+                '已加载 ${_raw.length} 本',
+                style: TextStyle(fontSize: 10.5, color: c.textSecondary.withValues(alpha: 0.8)),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
         Expanded(
-          child: _books.isEmpty
-              ? (_loading
-                  ? const BookGridSkeleton(count: 12)
-                  : EmptyState(title: '这个分类暂时没有作品', action: AppButton(label: '重试', onPressed: _reset)))
-              : _BookGrid(
-                  books: _books,
-                  onTap: (b) => openBook(b.id),
-                  onLoadMore: _hasMore ? () => _load(_page + 1) : null,
-                  loadingMore: _moreLoading,
-                ),
+          child: _loading
+              ? const BookGridSkeleton(count: 12)
+              : shown.isEmpty
+                  ? EmptyState(
+                      title: '这个筛选没有作品',
+                      description: _finishedOnly == null
+                          ? '换个分类或榜单看看'
+                          : '该分类符合条件的作品还没加载到，点「加载更多」翻一翻，或换个筛选',
+                      action: AppButton(label: '重试', onPressed: _reset),
+                    )
+                  : _BookGrid(
+                      books: shown,
+                      onTap: (b) => openBook(b.id),
+                      onLoadMore: _hasMore ? () => _load(_page + 1) : null,
+                      loadingMore: _moreLoading,
+                    ),
         ),
       ],
     );

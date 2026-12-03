@@ -73,14 +73,14 @@ class DiscoverRepository {
     CategoryDef? category,
     int page = 0,
   }) async {
-    // 选了分类：按分类排行取，完本榜过滤完结
+    // 选了分类
     if (category != null) {
+      // 完本榜：网页分类排行不接受完结筛选（传什么都照旧混排），
+      // 只能走 App 的分类落地页 creation_status=0
+      if (boardId == 'finish') return _loadFinishedCategory(category, page);
+
       final mold = boardId == 'new' ? '1' : '2';
       final res = await WebApi.instance.categoryRanking('${category.gender}_${mold}_${category.id}', page);
-      if (boardId == 'finish') {
-        final finished = res.books.where((b) => b.status == '已完结').toList();
-        return DiscoverResult(books: finished, hasMore: res.hasMore);
-      }
       return DiscoverResult(books: res.books, hasMore: res.hasMore);
     }
 
@@ -108,6 +108,45 @@ class DiscoverRepository {
       default:
         return DiscoverResult(books: await WebApi.instance.rankBoard('recommend'), hasMore: false);
     }
+  }
+
+  /// 完本榜 + 分类。
+  ///
+  /// 网页分类排行不接受完结筛选（`creation_status` / `is_finish` 传了都被忽略），
+  /// 一页 30 本里往往只有 3~5 本完结，直接展示就只剩几本。
+  /// 这里往后多翻几页，把完结的挑出来凑够一屏；页数按分类记住，
+  /// 避免只按展示页码推算导致重复或跳页。
+  final Map<String, int> _finishedSourcePage = {};
+
+  static const int _minPerPage = 12;
+  static const int _maxSourcePages = 5;
+
+  Future<DiscoverResult> _loadFinishedCategory(CategoryDef category, int page) async {
+    final key = '${category.gender}_${category.id}';
+    if (page == 0) _finishedSourcePage.remove(key);
+    var sourcePage = _finishedSourcePage[key] ?? 0;
+
+    final out = <Book>[];
+    final seen = <String>{};
+    var hasMore = true;
+    var rounds = 0;
+
+    while (out.length < _minPerPage && hasMore && rounds < _maxSourcePages) {
+      final res = await WebApi.instance.categoryRanking(
+        '${category.gender}_2_${category.id}',
+        sourcePage,
+      );
+      for (final book in res.books) {
+        if (book.finished && seen.add(book.id)) out.add(book);
+      }
+      hasMore = res.hasMore;
+      sourcePage++;
+      rounds++;
+      if (res.books.isEmpty) break;
+    }
+
+    _finishedSourcePage[key] = sourcePage;
+    return DiscoverResult(books: out, hasMore: hasMore);
   }
 
   /// 搜索热词（番茄热搜榜）

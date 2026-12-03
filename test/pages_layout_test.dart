@@ -67,6 +67,27 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('分类书库在 ${size.width.toInt()}x${size.height.toInt()} 不溢出', (tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(wrap(const DiscoverPage()));
+      await tester.pump(const Duration(milliseconds: 200));
+
+      // 切到「分类」页
+      await tester.tap(find.text('分类').first);
+      await tester.pump(const Duration(milliseconds: 300));
+
+      // 性别 / 榜单 / 分类 / 状态 / 排序 都要在
+      expect(find.text('男频'), findsWidgets);
+      expect(find.text('阅读榜'), findsWidgets);
+      expect(find.text('已完结'), findsOneWidget);
+      expect(find.text('排序'), findsOneWidget);
+      expect(find.text('字数'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('短剧页在 ${size.width.toInt()}x${size.height.toInt()} 不溢出', (tester) async {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1.0;

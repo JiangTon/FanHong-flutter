@@ -176,6 +176,7 @@ del "%APPDATA%\com.fanqie\fanqie_story\location.json"
 | 14 | 图表/截图验证不了界面 | 这台机器的虚拟显卡下 GDI 抓不到 Flutter 内容（模板应用也空白） | 改用 widget 测试 + `LayoutBuilder` 断言，不依赖截图 |
 | 15 | `git push` 报 `CRYPT_E_NO_REVOCATION_CHECK` | 网络环境无法校验证书吊销列表 | 改用 SSH（`git@github.com:...`），本机 key 已绑定 |
 | 16 | 整本下载极慢（1544 章约半小时） | 5 章一批、串行、每批硬等 6 秒；且下载占着串行通道会把阅读卡住 | 30 章一批 + 800ms 自适应间隔 + 下载不再走阅读的串行通道（见 4.3） |
+| 17 | 完本榜 + 分类只剩 3~5 本 | 网页分类排行不支持完结筛选（`creation_status`/`is_finish` 全被忽略），一页 30 本里只有零星完结，过滤后就没剩几本 | 完本榜分类改为多页聚合（最多 5 页）凑够 12 本；分类页另做客户端筛选 |
 
 ---
 

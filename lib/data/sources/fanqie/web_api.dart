@@ -75,6 +75,9 @@ class WebApi {
       description: strOf(m['abstract']),
       category: strOf(m['category']),
       wordCount: numOf(or([m['wordNumber'], m['word_number'], m['word_count'], 0])).toInt(),
+      readCount: numOf(or([m['readCount'], m['read_count'], 0])).toInt() > 0
+          ? numOf(or([m['readCount'], m['read_count'], 0])).toInt()
+          : null,
       status: ongoing ? '连载中' : '已完结',
       latestChapter: strOf(or([m['lastChapterTitle'], m['last_chapter_title']])),
     );
