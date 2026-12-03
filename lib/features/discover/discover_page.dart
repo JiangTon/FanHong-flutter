@@ -184,7 +184,7 @@ class _DiscoverPageState extends State<DiscoverPage> with AutomaticKeepAliveClie
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.only(bottom: 4),
-                    child: _Hero(
+                    child: DiscoverHero(
                       book: _featured!,
                       next: _featuredNext,
                       busy: _opening,
@@ -360,9 +360,10 @@ class _SearchHintState extends State<_SearchHint> {
   }
 }
 
-/// 首屏推荐：左边文案 + 右边两本斜放的封面
-class _Hero extends StatefulWidget {
-  const _Hero({required this.book, required this.next, required this.onRead, required this.onOpen, this.busy = false});
+/// 首屏推荐：左边文案 + 右边两本斜放的封面。
+/// 公开是为了让布局测试能单独渲染它（真实数据要联网，测试里拿不到）。
+class DiscoverHero extends StatefulWidget {
+  const DiscoverHero({super.key, required this.book, required this.next, required this.onRead, required this.onOpen, this.busy = false});
 
   final Book book;
   final Book? next;
@@ -371,10 +372,10 @@ class _Hero extends StatefulWidget {
   final bool busy;
 
   @override
-  State<_Hero> createState() => _HeroState();
+  State<DiscoverHero> createState() => _DiscoverHeroState();
 }
 
-class _HeroState extends State<_Hero> {
+class _DiscoverHeroState extends State<DiscoverHero> {
   bool _hoverArt = false;
 
   String get _meta {
@@ -394,7 +395,7 @@ class _HeroState extends State<_Hero> {
     return LayoutBuilder(builder: (context, constraints) {
       final wide = constraints.maxWidth > 720;
       return Container(
-        height: 190,
+        height: 212,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(Radiuses.lg),
           border: Border.all(color: c.border),
@@ -422,7 +423,7 @@ class _HeroState extends State<_Hero> {
               ),
             ),
             Padding(
-              padding: EdgeInsets.fromLTRB(30, 22, wide ? 24 : 30, 20),
+              padding: EdgeInsets.fromLTRB(30, 20, wide ? 24 : 30, 18),
               child: Row(
                 children: [
                   Expanded(
@@ -437,22 +438,22 @@ class _HeroState extends State<_Hero> {
                             Text('今日编辑推荐', style: eyebrowStyle(c.accent)),
                           ],
                         ),
-                        const SizedBox(height: 9),
+                        const SizedBox(height: 7),
                         Text(
                           book.title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: serifStyle(size: 28, weight: FontWeight.w600, color: c.textPrimary, letterSpacing: 1),
                         ),
-                        const SizedBox(height: 7),
+                        const SizedBox(height: 5),
                         if (desc.isNotEmpty)
                           Padding(
-                            padding: const EdgeInsets.only(bottom: 14),
+                            padding: const EdgeInsets.only(bottom: 12),
                             child: Text(
                               desc,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
-                              style: uiStyle(size: 12, color: c.textSecondary, height: 1.85),
+                              style: uiStyle(size: 12, color: c.textSecondary, height: 1.75),
                             ),
                           )
                         else
@@ -488,7 +489,7 @@ class _HeroState extends State<_Hero> {
                         onTap: widget.onOpen,
                         child: SizedBox(
                           width: 196,
-                          height: 164,
+                          height: 156,
                           child: Stack(
                             alignment: Alignment.center,
                             children: [
@@ -498,7 +499,7 @@ class _HeroState extends State<_Hero> {
                                   top: 20,
                                   child: Transform.rotate(
                                     angle: 0.10,
-                                    child: _heroCover(widget.next!, 90, 134, 0.92),
+                                    child: _heroCover(widget.next!, 86, 128, 0.92),
                                   ),
                                 ),
                               Positioned(
@@ -507,7 +508,7 @@ class _HeroState extends State<_Hero> {
                                 child: AnimatedRotation(
                                   duration: const Duration(milliseconds: 200),
                                   turns: _hoverArt ? 0 : -0.011,
-                                  child: _heroCover(book, 102, 150, 1),
+                                  child: _heroCover(book, 96, 144, 1),
                                 ),
                               ),
                             ],
