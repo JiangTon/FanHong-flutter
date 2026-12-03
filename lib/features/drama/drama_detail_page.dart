@@ -1,7 +1,7 @@
-/// 短剧详情：红果官网下发的简介、评分、演员、选集。
+/// 短剧详情：走 hongguo-web 的简介、演员、选集与播放。
 ///
-/// 所有数据来自 hongguoduanju.com。播放地址由官方播放器在播放页里换取，
-/// HTTP 层只有分集 vid，所以这里展示选集并提供「在浏览器打开官方播放页」。
+/// 数据来自本机 hongguo-web 服务；播放地址由它的 /api/play 解析，
+/// 在浏览器打开本地流地址即可观看（服务端已完成签名/解密/转码）。
 library;
 
 import 'package:flutter/material.dart';
@@ -10,7 +10,6 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/models/drama.dart';
 import '../../data/repositories/hongguo_repository.dart';
-import '../../data/sources/fanqie/hongguo_web_api.dart';
 import '../../ui/theme/app_theme.dart';
 import '../../ui/theme/tokens.dart';
 import '../../ui/widgets/common.dart';
@@ -63,10 +62,23 @@ class _DramaDetailPageState extends State<DramaDetailPage> {
     }
   }
 
-  Future<void> _openPlayer() async {
-    final url = HongguoWebApi.playerUrl(widget.dramaId);
-    final ok = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
-    if (!ok && mounted) showToast(context, '没能打开浏览器，请手动访问官网播放页');
+  Future<void> _openPlayer([String? episodeId]) async {
+    final target = episodeId ?? (_episodes.isNotEmpty ? _episodes.first.id : '');
+    if (target.isEmpty) {
+      if (mounted) showToast(context, '这一部剧还没有可播放的分集');
+      return;
+    }
+    try {
+      final url = await HongguoRepository.instance.playUrl(target);
+      if (url == null || url.isEmpty) {
+        if (mounted) showToast(context, '没有拿到播放地址，请检查 hongguo-web 服务');
+        return;
+      }
+      final ok = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+      if (!ok && mounted) showToast(context, '没能打开浏览器');
+    } catch (e) {
+      if (mounted) showToast(context, '$e'.replaceFirst('HttpError: ', ''));
+    }
   }
 
   @override
@@ -250,15 +262,15 @@ class _DramaDetailPageState extends State<DramaDetailPage> {
         ),
         const SizedBox(height: 16),
         AppButton(
-          label: '在浏览器打开官方播放页',
-          icon: Icons.open_in_new,
+          label: '播放第一集',
+          icon: Icons.play_arrow_rounded,
           dense: true,
-          onPressed: _openPlayer,
+          onPressed: () => _openPlayer(),
         ),
         const SizedBox(height: 10),
         Text(
-          '官网只下发每集的视频编号（vid），播放地址在官方播放页里换取。'
-          '桌面客户端不内嵌官方播放器，点上方按钮可在浏览器中观看。',
+          '播放地址由本机 hongguo-web 服务解析（签名、解密、转码都在它那边完成），'
+          '点上方按钮会在浏览器中播放。需要先启动 hongguo-web 服务。',
           style: TextStyle(fontSize: 10.5, height: 1.8, color: c.textSecondary.withValues(alpha: 0.8)),
         ),
       ],
@@ -377,23 +389,33 @@ class _EpisodeSheet extends StatelessWidget {
           ),
           const SizedBox(height: 14),
           Text(
-            '这一集的视频编号（vid）由官网下发，播放地址在官方播放页里换取。',
+            '播放地址由本机 hongguo-web 服务解析，点下方按钮在浏览器中播放这一集。',
             style: TextStyle(fontSize: 12, height: 1.7, color: c.textSecondary),
           ),
           const SizedBox(height: 8),
-          SelectableText('vid ${ep.id}', style: TextStyle(fontSize: 10.5, color: c.textTertiary)),
+          SelectableText('分集编号 ${ep.id}', style: TextStyle(fontSize: 10.5, color: c.textTertiary)),
           const SizedBox(height: 12),
           AppButton(
-            label: '在浏览器观看这一部',
-            icon: Icons.open_in_new,
+            label: '播放这一集',
+            icon: Icons.play_arrow_rounded,
             dense: true,
             onPressed: () async {
-              await launchUrl(Uri.parse(HongguoWebApi.playerUrl(dramaId)), mode: LaunchMode.externalApplication);
+              try {
+                final url = await HongguoRepository.instance.playUrl(ep.id);
+                if (url == null || url.isEmpty) {
+                  if (context.mounted) showToast(context, '没有拿到播放地址');
+                  return;
+                }
+                await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+              } catch (e) {
+                if (context.mounted) showToast(context, '$e'.replaceFirst('HttpError: ', ''));
+              }
             },
           ),
           const SizedBox(height: 16),
           Text(
-            '官网播放页在浏览器中打开后即可选集观看；桌面客户端只展示元数据，不内嵌官方播放器。',
+            '服务端已完成签名、CENC 解密与转码，浏览器拿到的是标准 MP4 / HLS。'
+            '需要先启动 hongguo-web 服务。',
             style: TextStyle(fontSize: 10.5, height: 1.85, color: c.textSecondary.withValues(alpha: 0.85)),
           ),
         ],

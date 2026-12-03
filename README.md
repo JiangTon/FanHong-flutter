@@ -81,19 +81,23 @@ Windows · macOS · Linux（同一套 Dart 代码，Android / iOS 可后续开�
 
 ### 短剧
 
-侧栏「短剧」入口，**所有数据都来自红果官网 hongguoduanju.com**（无需签名）：
+侧栏「短剧」入口，数据走**本机 hongguo-web 服务**（默认 `http://127.0.0.1:8787`）。
 
-- **浏览**：官网分类推荐（24/页、共 34 页 800 部）+ 4 个榜单（短剧热播 / 真人剧 / 漫剧 / AI 剧），
-  竖版封面墙带评分、热度、榜单名次角标，可翻页
-- **搜索**：走官网搜索 API `/api/search/result?aid=8662&query=…&page=N`（10 条/页，可翻页）；
-  题材词（总裁 / 重生 / 战神…）一点即搜
-- **详情**：官网下发简介、集数、评分、热度、演员、标签，长简介可展开
-- **选集**：官网直接给可播放分集的 vid 列表，点开显示该集编号
-- **观看**：详情页提供「在浏览器打开官方播放页」（`hongguoduanju.com/player/<series_id>`），
-  这是实测可用、真正能看剧的入口
-- **边界**：播放地址由官方播放器在页面/SDK 内换取，HTTP 接口不下发（详见
-  [接口实测记录 §11](./docs/API-NOTES.md)）。即使用上完整的 V5 / 551 签名与动态设备注册，
-  播放接口仍返回空响应。桌面端不内嵌官方播放器，故采用浏览器入口，界面上也如实写明。
+**首次使用：先双击项目根目录的 `启动短剧服务.bat`**，保持窗口打开，再进「短剧」页。
+服务未启动时会显示明确提示，而不是一直转圈。（服务源码在 `D:\project\Fanqie\hongguo-web`，
+也可用 Docker 部署，见该项目的 README。）
+
+- **浏览**：分类推荐（24/页）+ 热门榜 / 真人剧 / 漫剧 / AI 剧，封面墙带评分、集数、名次角标，可翻页
+- **搜索**：`/api/search`，题材词（总裁 / 重生 / 战神…）一点即搜
+- **详情**：简介、集数、演员、标签，完整剧集列表（例如 78 集）
+- **观看**：点「播放第一集」或某一集 → 调用服务的 `/api/play` 拿到播放地址 → 浏览器打开即播。
+  签名、CENC 解密、VVC/HEVC 转码都在服务端完成，浏览器拿到的是标准 MP4 / HLS
+- **边界**：桌面端不内嵌播放器，播放走系统浏览器；服务地址可用编译期常量
+  `HONGGUO_BRIDGE_URL` 覆盖（默认 `http://127.0.0.1:8787`）
+
+> 为什么改成走本地服务：Flutter 直连官网在部分 Windows 环境会被网络策略挂住，
+> 页面永远停在骨架屏。改走本机 HTTP 后稳定，且顺带获得了服务端解密的播放地址。
+> 详见 [接口实测记录 §11.1](./docs/API-NOTES.md)。
 
 ### 外观与账号
 
@@ -187,7 +191,7 @@ flutter test
 ```bash
 FANQIE_LIVE=1 flutter test test/live_api_test.dart        # 搜索 → 目录 → 正文 → 解析
 FANQIE_LIVE=1 flutter test test/discover_live_test.dart   # 四个榜单 / 二级分类 / 热词 / 搜索
-FANQIE_LIVE=1 flutter test test/drama_live_test.dart      # 官网分类 → 榜单 → 搜索 → 详情 → 分集
+FANQIE_LIVE=1 flutter test test/drama_live_test.dart      # 本地短剧服务：健康检查 → 首页 → 榜单 → 搜索 → 详情 → 播放地址（需先启动服务）
 FANQIE_LIVE=1 flutter test test/audio_live_test.dart      # 听书音色 / 时间轴 / 音源解密
 ```
 
@@ -221,7 +225,8 @@ lib/
 │   │   ├── web_api.dart          网页接口：详情、目录、分类排行、书城榜单、搜索兜底
 │   │   ├── account_api.dart      扫码登录、云书架、阅读历史、进度同步
 │   │   ├── drama_api.dart        短剧旧通道（番茄网关，UI 已不使用）
-│   │   ├── hongguo_web_api.dart  红果官网：分类 / 榜单 / 搜索 API / 详情 / 分集 vid（无签名）
+│   │   ├── hongguo_web_api.dart  红果官网直连（保留备查，UI 已不使用）
+│   │   ├── hongguo_bridge_api.dart  本机 hongguo-web 服务：分类 / 榜单 / 搜索 / 详情 / 播放
 │   │   ├── audio_api.dart        听书：音色、章节音频、句子时间轴
 │   │   ├── crypto/spade.dart     听书密钥的 spade 解码
 │   │   └── font_decode.dart      网页字体反爬解码表
@@ -229,7 +234,7 @@ lib/
 │   │   ├── discover_repository.dart  榜单 × 二级分类的数据源编排
 │   │   ├── search_history.dart       搜索历史
 │   │   ├── drama_repository.dart     旧短剧通道缓存（UI 已不使用）
-│   │   ├── hongguo_repository.dart   红果官网取数、缓存与去重
+│   │   ├── hongguo_repository.dart   短剧服务取数与缓存
 │   │   ├── chapter_repository.dart  正文解析、内存 + 磁盘缓存、优先级队列、预取
 │   │   ├── catalog_repository.dart  详情 + 目录缓存（10 分钟 / 6 本）
 │   │   ├── bookshelf_repository.dart 书架、进度、书签、云端合并
@@ -299,7 +304,7 @@ imports/     导入的本地书
 - **听书**：已实现（真人主播 + AI 朗读、按时间轴跟读、自动续章）。个别 Windows 版本缺少 Opus 解码器时会提示换音色
 - **段评**：读接口（段落评论数、评论列表、回复）已在 `app_api.dart` 中实现，界面尚未接入，阅读页暂不显示气泡
 - **搜索 tab**：fanqie-assistant 使用的 `/bookapi/search/tab/v`（综合 / 听书 / 漫画 + 筛选器）在 anonymous 设备下返回空响应，暂未接入；当前用 `/bookapi/search/page/v` 分页搜索
-- **短剧播放**：分类 / 榜单 / 搜索 / 详情 / 分集 vid 全部来自红果官网，浏览器打开官方播放页可观看；应用内直接播放仍需官方客户端播放器 SDK 换取流地址，接口层不提供（完整 V5 / 551 签名 + 动态设备注册实测仍返回空响应，见 [§11.1](./docs/API-NOTES.md)），故未接入内嵌播放器
+- **短剧服务**：短剧页依赖本机 hongguo-web 服务（双击 `启动短剧服务.bat`）；服务未启动时会显示提示。应用内不内嵌播放器，播放走系统浏览器打开本地流地址（服务端已完成签名/解密/转码）
 - **摸鱼**：桌面端原生「透明独立小窗」需要多窗口能力，这里用**同窗口浮层**实现同样的操作方式（只显示正文、可调底色透明度与字号、窗口置顶、`Esc` 退出）；悬停出现的控制条与右下角改尺寸都保留了
 - **多语言**：下载器支持中 / 英 / 俄，本项目目前只有中文
 

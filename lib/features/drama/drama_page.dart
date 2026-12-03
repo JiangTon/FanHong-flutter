@@ -1,18 +1,18 @@
-/// 短剧：红果官网分类推荐 / 热播榜 / 搜索 + 竖版封面墙。
+/// 短剧：走本机 hongguo-web 服务的分类 / 榜单 / 搜索 + 竖版封面墙。
 ///
-/// 所有数据都来自 hongguoduanju.com：
-/// - 推荐页与四个榜单走官网 SSR（无需签名，带评分、热度、演员、分集 vid）；
-/// - 搜索框 / 题材词走官网搜索 API `/api/search/result`。
+/// 所有数据都来自 hongguo-web（本地 8787 端口）：
+/// - 推荐页与四个榜单走 `/api/home` 与 `/api/category?tid=`；
+/// - 搜索框 / 题材词走 `/api/search`；
+/// - 详情走 `/api/detail`，播放走 `/api/play`。
 ///
-/// 播放流由官方客户端的播放器 SDK 用 vid 另取，HTTP 层不下发地址；
-/// 详情页会给出分集与「在浏览器打开官方播放页」的入口。
+/// 服务未启动时会给出明确提示，不再无限停在骨架屏。
 library;
 
 import 'package:flutter/material.dart';
 
 import '../../data/models/drama.dart';
 import '../../data/repositories/hongguo_repository.dart';
-import '../../data/sources/fanqie/hongguo_web_api.dart';
+import '../../data/sources/fanqie/hongguo_bridge_api.dart';
 import '../../ui/theme/app_theme.dart';
 import '../../ui/theme/tokens.dart';
 import '../../ui/widgets/common.dart';
@@ -20,17 +20,17 @@ import 'drama_detail_page.dart';
 
 /// 频道：0 是官网分类推荐，其后依次是四个榜单
 class _Channel {
-  const _Channel(this.label, this.rankId);
+  const _Channel(this.label, this.tid);
 
   final String label;
-  final String? rankId;
+  final String tid;
 
   static const List<_Channel> all = [
-    _Channel('热门', null),
-    _Channel('短剧热播', 'hot-drama'),
-    _Channel('真人剧', 'hot-real-drama'),
-    _Channel('漫剧', 'hot-comic-drama'),
-    _Channel('AI 剧', 'hot-ai-drama'),
+    _Channel('热门', 'short'),
+    _Channel('短剧热播', 'rank_hot'),
+    _Channel('真人剧', 'human'),
+    _Channel('漫剧', 'comic'),
+    _Channel('AI 剧', 'ai'),
   ];
 }
 
@@ -74,6 +74,15 @@ class _DramaPageState extends State<DramaPage> with AutomaticKeepAliveClientMixi
     super.dispose();
   }
 
+  /// 把异常转成给用户看的短句（超时是这里最常见的挂起场景）
+  String _friendlyError(Object e) {
+    final text = '$e';
+    if (text.contains('TimeoutException') || text.contains('timeout')) {
+      return '连接红果官网超时，请检查网络后重试';
+    }
+    return text.replaceFirst('HttpError: ', '');
+  }
+
   Future<void> _loadChannel({bool refresh = false}) async {
     final channel = _Channel.all[_channel];
     setState(() {
@@ -84,12 +93,7 @@ class _DramaPageState extends State<DramaPage> with AutomaticKeepAliveClientMixi
       _page = 1;
     });
     try {
-      final HongguoPage page;
-      if (channel.rankId == null) {
-        page = await HongguoRepository.instance.category(page: 1, refresh: refresh);
-      } else {
-        page = await HongguoRepository.instance.rank(channel.rankId!, page: 1, refresh: refresh);
-      }
+      final page = await HongguoRepository.instance.category(tid: channel.tid, page: 1, refresh: refresh);
       if (!mounted) return;
       setState(() {
         _list = page.items;
@@ -101,7 +105,7 @@ class _DramaPageState extends State<DramaPage> with AutomaticKeepAliveClientMixi
       setState(() {
         _loading = false;
         _list = const [];
-        _error = '$e'.replaceFirst('HttpError: ', '');
+        _error = _friendlyError(e);
       });
     }
   }
@@ -115,13 +119,11 @@ class _DramaPageState extends State<DramaPage> with AutomaticKeepAliveClientMixi
       _page = page;
     });
     try {
-      final HongguoPage result;
+      final HongguoBridgePage result;
       if (_searched) {
         result = await HongguoRepository.instance.search(_keyword, page: page);
-      } else if (channel.rankId == null) {
-        result = await HongguoRepository.instance.category(page: page);
       } else {
-        result = await HongguoRepository.instance.rank(channel.rankId!, page: page);
+        result = await HongguoRepository.instance.category(tid: channel.tid, page: page);
       }
       if (!mounted) return;
       setState(() {
@@ -134,7 +136,7 @@ class _DramaPageState extends State<DramaPage> with AutomaticKeepAliveClientMixi
       setState(() {
         _loading = false;
         _list = const [];
-        _error = '$e'.replaceFirst('HttpError: ', '');
+        _error = _friendlyError(e);
       });
     }
   }
@@ -166,7 +168,7 @@ class _DramaPageState extends State<DramaPage> with AutomaticKeepAliveClientMixi
       setState(() {
         _loading = false;
         _list = const [];
-        _error = '$e'.replaceFirst('HttpError: ', '');
+        _error = _friendlyError(e);
       });
     }
   }
@@ -216,7 +218,7 @@ class _DramaPageState extends State<DramaPage> with AutomaticKeepAliveClientMixi
         SectionHeader(
           title: _searched
               ? '搜索结果'
-              : (channel.rankId == null ? '正在热播' : channel.label),
+              : (channel.tid == 'short' ? '正在热播' : channel.label),
           padding: const EdgeInsets.only(top: 20, bottom: 12),
           trailing: _pager(c),
         ),

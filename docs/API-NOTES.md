@@ -406,3 +406,41 @@ README 明确写「本仓库只用于发布安装包，不包含源代码」。�
 - `hongguoTV/server/provider.mjs` 里已用 `category_$`，而 `vendor/hongguo.cjs` 的
   `categoryData()` 还查旧的 `category_page`（已过期），榜单 `rankData()` 的
   `data-fn-args` 正则也已失效——以实测结构为准。
+
+### 11.2 最终方案：改走 hongguo-web 本地服务（2026-12-03）
+
+Flutter 直连官网在部分 Windows 环境里会**永远停在骨架屏**（请求既不返回也不报错）。
+排查过程与结论：
+
+1. 先怀疑代理：环境里有 `http_proxy=127.0.0.1:58079`，但实测 dart:io 的 `HttpClient`
+   默认不读环境变量，带代理也 1.4 秒返回 200；`findProxy: DIRECT` 只是防御性保留。
+2. 再怀疑官网慢：`HttpReq` 完整配置实测 464ms 拿到 254KB SSR，正常。
+3. **真正根因**：`HongguoRepository._loadPage` 里的请求去重自锁——
+   ```dart
+   final future = loader().whenComplete(() => _inflight.remove(key));
+   _inflight[key] = future;
+   final result = await future;   // 这里永久挂起
+   ```
+   去掉 `_inflight` 去重后，全链路 68ms 完成。页面层曾加 `.timeout()` 试图兜底，
+   但 widget 测试里会留下未取消的 Timer（`A Timer is still pending`），已撤销。
+4. 同时按用户要求把数据源换成 **hongguo-web 本地服务**，彻底绕开外网直连，
+   并顺带拿到**可播放地址**（服务端已完成签名、CENC 解密与转码）。
+
+**最终链路**：Flutter → `http://127.0.0.1:8787` → hongguo-web（Node）→ 红果官网/App。
+
+| Flutter 侧 | hongguo-web 接口 | 实测返回 |
+| --- | --- | --- |
+| `HongguoBridgeApi.home()` | `GET /api/home?source=hongguo&page=N` | 24 部/页，含 score/heat/tags/rank |
+| `HongguoBridgeApi.category(tid)` | `GET /api/category?source=hongguo&tid=&page=` | 短剧 / 真人剧 / 漫剧 / AI 剧 / 4 个榜单 |
+| `HongguoBridgeApi.search(q)` | `GET /api/search?source=hongguo&q=&page=` | 按关键词过滤（如「总裁」命中 4 部） |
+| `HongguoBridgeApi.detail(id)` | `GET /api/detail?source=hongguo&id=` | 简介/集数/标签 + `episodes[]`（78 集） |
+| `HongguoBridgeApi.playUrl(epId)` | `GET /api/play?id=<epId>` | `/api/stream/<epId>?q=auto`，浏览器直接打开即播 |
+
+**服务启动**：项目根目录 `启动短剧服务.bat`（自动装依赖、固定 8787），
+或手动 `cd hongguo-web/server && node index.mjs`。服务未启动会返回明确错误。
+
+**播放地址还有一条更短的路**（备用）：官网网页播放器通道
+`POST https://hongguoduanju.com/api/video/protected/fallback-play-info`，
+body `{"item_id":"<vid>"}`，带浏览器 UA + `Referer/Origin: https://hongguoduanju.com/`，
+直接返回明文 mp4 的 `main_url`（实测 206 + `ftypisom`、约 6 分钟有效）。
+项目当前用 hongguo-web 的 `/api/play`（含清晰度与转码），这条可作为无服务端时的降级方案。

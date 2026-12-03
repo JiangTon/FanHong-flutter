@@ -225,6 +225,12 @@ del "%APPDATA%\com.fanqie\fanhong\location.json"
     `parseSearchPayload()`（可单测）；短剧页搜索/翻页、详情页选集全部走官网，
     移除 UI 对 `DramaApi` / `DramaRepository` 的依赖。同时按反馈把**所有页面标题下的副标题行**
     （PageHeader.subtitle）去掉，只留标题本身；列表项里的 subtitle 保留。
+14. **改走 hongguo-web 本地服务（v1.8.0）**：用户反馈短剧页一直停在骨架屏。排查发现
+    `HongguoRepository._loadPage` 的 `_inflight` 去重自锁（`whenComplete` 挂起），
+    与代理、官网均无关；去掉去重后 68ms 完成。同时按用户要求把数据源换成
+    `hongguo-web` 本地服务（8787），Flutter 只请求本机 HTTP，顺带拿到 `/api/play`
+    的可播放地址。新增 `hongguo_bridge_api.dart`、启动脚本 `启动短剧服务.bat`。
+    详见 API-NOTES §11.2。
 
 ## 6. 已修问题清单（按调试顺序）
 
@@ -251,6 +257,8 @@ del "%APPDATA%\com.fanqie\fanhong\location.json"
 | 17 | 完本榜 + 分类只剩 3~5 本 | 网页分类排行不支持完结筛选（`creation_status`/`is_finish` 全被忽略），一页 30 本里只有零星完结，过滤后就没剩几本 | 完本榜分类改为多页聚合（最多 5 页）凑够 12 本；分类页另做客户端筛选 |
 | 18 | 听书接口返回 200 + 空响应 | 原实现用 GET 调 `/reader/audio/playinfo/`，且请求带 `iid`/`device_id`；现在的服务端两种都要空响应 | 改成 POST + JSON 体，且只留 `aid`/`app_name`/`device_platform` 三个参数（`AppApi.rawAppPost(anonymous: true)`） |
 | 19 | 拿到音源却播不出 | 音源是 CENC 加密的 Opus-in-MP4（`enca` + `senc`），系统播放器不认识 | 解 spade 密钥 → 按样本表做 AES-CTR 就地把样本解回明文，加密盒子改名 `free`（`data/services/cenc.dart`） |
+| 20 | 短剧页永远停在骨架屏（请求既不返回也不报错） | `HongguoRepository._loadPage` 用 `whenComplete` 做请求去重，派生出的 Future 自锁 | 去掉 `_inflight` 去重，直接 `await loader()`；全链路从卡死变成 68ms |
+| 21 | 页面层加 `.timeout()` 兜底后 widget 测试报 `A Timer is still pending` | `.timeout()` 创建的 Timer 在假时钟下不会自行取消 | 撤销页面层 timeout，改在数据层 `HttpReq` 设置超时 |
 
 ---
 
@@ -258,11 +266,9 @@ del "%APPDATA%\com.fanqie\fanhong\location.json"
 
 按「值不值得做」排：
 
-1. **短剧播放**：官网分类 / 榜单 / 详情 / 分集 vid 已接入，可用浏览器打开官方播放页观看；
-   应用内直接播放仍不可行——播放流要客户端播放器 SDK 用 `vid` 现换，HTTP 层不给地址。
-   2026-12 已用两个开源项目的完整 V5 / 551 签名 + 动态设备注册复核过，播放接口仍返回
-   HTTP 200 空 body，详见 API-NOTES §11 / §11.1。下一步方向：逆向 APK 里的取流逻辑，
-   或在应用内嵌官方 H5 播放页（需处理 `protectedPlayback`）。
+1. **短剧服务依赖**：短剧页需要先启动本机 hongguo-web 服务（双击 `启动短剧服务.bat`），
+   否则显示明确提示。播放走系统浏览器打开服务返回的流地址（服务端已完成签名/解密/转码），
+   应用内不内嵌播放器。若以后要脱离服务，可用 API-NOTES §11.2 末尾记的官网网页播放通道降级。
 2. **听书**：番茄的音频接口（音色、时间轴）未接；TTS 也未做。
 3. **段评**：读接口（段落评论数、列表、回复）已在 `app_api.dart` 实现，界面没接。
 4. **漫剧**：`tab_type=19` 的卡片还没解析。

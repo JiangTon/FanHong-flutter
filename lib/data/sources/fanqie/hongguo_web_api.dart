@@ -191,7 +191,8 @@ class HongguoWebApi {
   /// 页面里同一标记出现十几次（还有 JS 引用），只有第一次是赋值；
   /// 用括号配对从第一个 `{` 扫到配平处，跳过字符串里的括号。
   Future<Map<String, dynamic>> _routerData(String url) async {
-    final res = await HttpReq.get(url).withHeaders(_headers).send();
+    final req = HttpReq.get(url)..timeout = const Duration(seconds: 15);
+    final res = await req.withHeaders(_headers).send();
     if (res.status != 200) throw HttpError('官网返回 HTTP ${res.status}');
     if (res.bytes.isEmpty) throw HttpError('官网返回空响应');
     final html = res.text;

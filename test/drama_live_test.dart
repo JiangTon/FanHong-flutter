@@ -2,43 +2,48 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fanhong/data/repositories/hongguo_repository.dart';
-import 'package:fanhong/data/sources/fanqie/hongguo_web_api.dart';
+import 'package:fanhong/data/sources/fanqie/hongguo_bridge_api.dart';
 
-/// 短剧整条链路的联网复核：分类 → 榜单 → 搜索 → 详情 → 分集。
-/// 全部走红果官网（UI 实际使用的通道），不需要任何签名或设备注册。
+/// hongguo-web 本地服务整条链路复核：健康检查 → 首页 → 榜单 → 搜索 → 详情 → 播放地址。
+/// 需要先启动 hongguo-web（默认 http://127.0.0.1:8787）。
 void main() {
   final live = Platform.environment['FANQIE_LIVE'] == '1';
 
-  test('官网分类推荐与榜单', () async {
-    final category = await HongguoWebApi.instance.category();
-    print('分类 ${category.items.length} 部，第 ${category.page}/${category.totalPages} 页，共 ${category.total}');
-    for (final d in category.items.take(3)) {
-      print('  ${d.title} | ${d.score} 分 | ${d.episodeCount} 集 | id=${d.id}');
-    }
-    expect(category.items, isNotEmpty, reason: '官网分类为空，检查接口或页面结构');
+  test('本地服务健康检查', () async {
+    final ok = await HongguoBridgeApi.instance.isAvailable();
+    print('hongguo-web 可用: $ok (${HongguoBridgeApi.baseUrl})');
+    expect(ok, isTrue, reason: '请先启动 hongguo-web 服务');
+  }, skip: live ? false : '需要 FANQIE_LIVE=1');
 
-    final rank = await HongguoWebApi.instance.rank('hot-drama');
-    print('热播榜 ${rank.items.length} 部：${rank.items.take(3).map((d) => '#${d.rank} ${d.title}').join(' / ')}');
+  test('首页 → 榜单 → 搜索 → 详情 → 播放地址', () async {
+    final home = await HongguoRepository.instance.category(tid: 'short');
+    print('  [step] home ok');
+    print('首页 ${home.items.length} 部，hasMore=${home.hasMore}');
+    for (final d in home.items.take(3)) {
+      print('  ${d.title} | ${d.episodeCount} 集 | ${d.score}分 | id=${d.id}');
+    }
+    expect(home.items, isNotEmpty);
+
+    final rank = await HongguoRepository.instance.rank('rank_hot');
+    print('  [step] rank ok');
+    print('热播榜 ${rank.items.length} 部，第一：${rank.items.first.title}');
     expect(rank.items, isNotEmpty);
-  }, skip: live ? false : '需要 FANQIE_LIVE=1');
 
-  test('官网搜索 → 详情 → 分集', () async {
-    final result = await HongguoWebApi.instance.search('总裁');
-    print('搜索命中 ${result.items.length} 部，第 ${result.page}/${result.totalPages} 页，共 ${result.total}');
-    for (final d in result.items.take(3)) {
-      print('  ${d.title} | ${d.score} 分 | ${d.episodeCount} 集 | id=${d.id}');
-    }
-    expect(result.items, isNotEmpty, reason: '官网搜索为空，检查 /api/search/result');
+    final search = await HongguoRepository.instance.search('总裁');
+    print('  [step] search ok');
+    print('搜索 ${search.items.length} 部，第一：${search.items.first.title}');
+    expect(search.items, isNotEmpty);
 
-    final first = result.items.first;
-    final detail = await HongguoRepository.instance.detail(first.id, preview: first);
-    print('详情：${detail.title} | 题材=${detail.category} | 集数=${detail.episodeCount} | 主演=${detail.roles.take(3).join('、')}');
-    expect(detail.title, isNotEmpty);
-
+    final detail = await HongguoRepository.instance.detail(home.items.first.id);
+    print('  [step] detail ok');
     final episodes = HongguoRepository.instance.episodes(detail);
-    print('可看分集 ${episodes.length} 集，前三个 vid：${episodes.take(3).map((e) => e.id).join(' / ')}');
+    print('详情 ${detail.title}，${episodes.length} 集，第一集 ${episodes.first.id}');
     expect(episodes, isNotEmpty);
-    expect(episodes.first.id, isNotEmpty);
-    expect(HongguoWebApi.playerUrl(detail.id), contains('/player/'));
-  }, skip: live ? false : '需要 FANQIE_LIVE=1');
+
+    final url = await HongguoRepository.instance.playUrl(episodes.first.id);
+    print('  [step] play ok');
+    print('播放地址: $url');
+    expect(url, isNotNull);
+    expect(url, contains('/api/stream/'));
+  }, timeout: const Timeout(Duration(minutes: 3)), skip: live ? false : '需要 FANQIE_LIVE=1');
 }
