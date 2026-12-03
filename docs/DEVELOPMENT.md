@@ -80,6 +80,25 @@ build/windows/x64/runner/Release/fanhong.exe
 
 如果构建时应用还开着，Windows 会锁住 `app.so` 导致写入失败；先退出应用再构建。
 
+### 坑 4：改名 / 换路径后 CMake 缓存会指向旧目录
+
+`build/windows/x64/CMakeCache.txt` 里记着生成时的绝对路径。项目从
+`Fanqie-story-flutter` 改名成 `FanHong-flutter` 后，直接 build 会报：
+
+```
+CMake Error: The current CMakeCache.txt directory ... is different than the directory
+... where CMakeCache.txt was created.
+CMake Error: The source ".../windows/CMakeLists.txt" does not match the source ... used to generate cache.
+```
+
+清掉 `build/windows` 重新生成即可。注意目录里有几百个文件，直接 `rm -rf` 可能被
+批量删除保护拦下，改用**改名备份**更稳妥：
+
+```bash
+mv build/windows build/windows_old_cmake_backup
+flutter build windows --release
+```
+
 ---
 
 ## 3. 分层与改动落点
@@ -196,6 +215,10 @@ del "%APPDATA%\com.fanqie\fanhong\location.json"
 9. **下载提速**：原来「5 章一批 + 串行 + 每批硬等 6 秒」，1544 章要半小时；改成「30 章一批 + 800ms 间隔 + 失败退避」，104 章 9.5 秒、0 失败。依据见 API-NOTES 3.1。
 10. **界面重做**：按 `design/ui-prototype.html` 把整站视觉统一到「暖象牙纸面 + 陶土橙」——重写令牌（新增 surface / 三级文字 / 两级描边 / 三档阴影）、通用组件（渐变主按钮、分段控件、卡片、封面兜底、环形进度）、侧栏（选中态白卡 + 左侧竖条 + 计数角标）、发现页（编辑推荐首屏 + 榜单分段 + 分类胶囊）、搜索（大搜索框 + 右侧热搜 + 横向结果行）、书架（接着读大卡）、详情（目录改网格）、阅读器（悬浮毛玻璃工具条 + 环形进度）。原「分类书库」作为第五个分段保留，功能没丢。
 11. **听书**：按 fanqie-desktop 的听书条做（音色 / 跟读 / 续章 / 倍速），但数据层两处必须改——playinfo 现在是 POST 且不能带设备参数，音源是 CENC 加密的 Opus-in-MP4，于是顺带写了一个 MP4 盒子解析 + AES-CTR 解密器。见 API-NOTES 8。
+12. **红果官网 SSR 接入（v1.6.0）**：从 `hongguoTV` / `hongguo-drama` 两个开源项目里摸清接口清单，
+    确认「官网 SSR 可用、App 播放签名不可用」。新增 `hongguo_web_api.dart`（分类 / 榜单 / 详情，
+    纯 HTTP GET 无签名）+ `hongguo_repository.dart`（缓存与降级），短剧页改用它做主数据源，
+    详情页加「在浏览器打开官方播放页」。详见 API-NOTES §11.1。
 
 ## 6. 已修问题清单（按调试顺序）
 
@@ -229,7 +252,11 @@ del "%APPDATA%\com.fanqie\fanhong\location.json"
 
 按「值不值得做」排：
 
-1. **短剧播放**：现在只能浏览、选集、看每集信息。播放流要客户端播放器 SDK 用 `vid` 现换，HTTP 层不给地址，详见 API-NOTES 7.5。下一步方向：逆向 APK 里的取流逻辑（发布包已能通过 `gh-proxy.com` 下到）。
+1. **短剧播放**：官网分类 / 榜单 / 详情 / 分集 vid 已接入，可用浏览器打开官方播放页观看；
+   应用内直接播放仍不可行——播放流要客户端播放器 SDK 用 `vid` 现换，HTTP 层不给地址。
+   2026-12 已用两个开源项目的完整 V5 / 551 签名 + 动态设备注册复核过，播放接口仍返回
+   HTTP 200 空 body，详见 API-NOTES §11 / §11.1。下一步方向：逆向 APK 里的取流逻辑，
+   或在应用内嵌官方 H5 播放页（需处理 `protectedPlayback`）。
 2. **听书**：番茄的音频接口（音色、时间轴）未接；TTS 也未做。
 3. **段评**：读接口（段落评论数、列表、回复）已在 `app_api.dart` 实现，界面没接。
 4. **漫剧**：`tab_type=19` 的卡片还没解析。

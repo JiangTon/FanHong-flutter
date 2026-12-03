@@ -1,18 +1,40 @@
-/// 短剧：题材入口 + 搜索 + 竖版封面墙。
+/// 短剧：红果官网分类推荐 / 热播榜 + 番茄搜索 + 竖版封面墙。
 ///
-/// 短剧的播放流由官方 App 的播放器 SDK 用 vid 另取，HTTP 层不下发地址，
-/// 所以这一页负责「找到剧、看简介、挑集」，播放这一环在详情页会说明清楚。
+/// 数据来源分两路：
+/// - 推荐页与四个榜单走 `HongguoRepository`（hongguoduanju.com 的 SSR，
+///   无需签名，带评分、热度、演员、分集 vid，见 hongguo_web_api.dart）。
+/// - 搜索框 / 题材词仍走番茄 App 网关，官网搜索页没有 SSR 数据。
+///
+/// 播放流由官方客户端的播放器 SDK 用 vid 另取，HTTP 层不下发地址；
+/// 详情页会给出分集与「在浏览器打开官方播放页」的入口。
 library;
 
 import 'package:flutter/material.dart';
 
 import '../../data/models/drama.dart';
-import '../../data/repositories/drama_repository.dart';
+import '../../data/repositories/hongguo_repository.dart';
 import '../../data/sources/fanqie/drama_api.dart';
+import '../../data/sources/fanqie/hongguo_web_api.dart';
 import '../../ui/theme/app_theme.dart';
 import '../../ui/theme/tokens.dart';
 import '../../ui/widgets/common.dart';
 import 'drama_detail_page.dart';
+
+/// 频道：0 是官网分类推荐，其后依次是四个榜单
+class _Channel {
+  const _Channel(this.label, this.rankId);
+
+  final String label;
+  final String? rankId;
+
+  static const List<_Channel> all = [
+    _Channel('热门', null),
+    _Channel('短剧热播', 'hot-drama'),
+    _Channel('真人剧', 'hot-real-drama'),
+    _Channel('漫剧', 'hot-comic-drama'),
+    _Channel('AI 剧', 'hot-ai-drama'),
+  ];
+}
 
 class DramaPage extends StatefulWidget {
   const DramaPage({super.key});
@@ -28,6 +50,9 @@ class _DramaPageState extends State<DramaPage> with AutomaticKeepAliveClientMixi
   /// 常用题材，点一下直接搜
   static const List<String> _topics = ['总裁', '重生', '战神', '甜宠', '逆袭', '穿越', '复仇', '神医'];
 
+  int _channel = 0;
+  int _page = 1;
+  int _totalPages = 1;
   List<Drama> _list = const [];
   bool _loading = false;
   bool _searched = false;
@@ -41,7 +66,7 @@ class _DramaPageState extends State<DramaPage> with AutomaticKeepAliveClientMixi
   void initState() {
     super.initState();
     _focus.addListener(() => setState(() {}));
-    _loadFeatured();
+    _loadChannel();
   }
 
   @override
@@ -51,24 +76,64 @@ class _DramaPageState extends State<DramaPage> with AutomaticKeepAliveClientMixi
     super.dispose();
   }
 
-  Future<void> _loadFeatured() async {
+  Future<void> _loadChannel({bool refresh = false}) async {
+    final channel = _Channel.all[_channel];
     setState(() {
       _loading = true;
       _error = null;
       _searched = false;
       _keyword = '';
+      _page = 1;
     });
     try {
-      final list = await DramaRepository.instance.featured();
+      final HongguoPage page;
+      if (channel.rankId == null) {
+        page = await HongguoRepository.instance.category(page: 1, refresh: refresh);
+      } else {
+        page = await HongguoRepository.instance.rank(channel.rankId!, page: 1, refresh: refresh);
+      }
       if (!mounted) return;
       setState(() {
-        _list = list;
+        _list = page.items;
+        _totalPages = page.totalPages > 0 ? page.totalPages : 1;
         _loading = false;
       });
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _loading = false;
+        _list = const [];
+        _error = '$e'.replaceFirst('HttpError: ', '');
+      });
+    }
+  }
+
+  Future<void> _goPage(int page) async {
+    if (page < 1 || page > _totalPages || _loading) return;
+    final channel = _Channel.all[_channel];
+    setState(() {
+      _loading = true;
+      _error = null;
+      _page = page;
+    });
+    try {
+      final HongguoPage result;
+      if (channel.rankId == null) {
+        result = await HongguoRepository.instance.category(page: page);
+      } else {
+        result = await HongguoRepository.instance.rank(channel.rankId!, page: page);
+      }
+      if (!mounted) return;
+      setState(() {
+        _list = result.items;
+        _totalPages = result.totalPages > 0 ? result.totalPages : _totalPages;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _list = const [];
         _error = '$e'.replaceFirst('HttpError: ', '');
       });
     }
@@ -77,7 +142,7 @@ class _DramaPageState extends State<DramaPage> with AutomaticKeepAliveClientMixi
   Future<void> _search([String? word]) async {
     final query = (word ?? _controller.text).trim();
     if (query.isEmpty) {
-      await _loadFeatured();
+      await _loadChannel();
       return;
     }
     if (word != null) _controller.text = word;
@@ -108,19 +173,22 @@ class _DramaPageState extends State<DramaPage> with AutomaticKeepAliveClientMixi
   Widget build(BuildContext context) {
     super.build(context);
     final c = context.colors;
+    final channel = _Channel.all[_channel];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         PageHeader(
           title: '短剧',
-          subtitle: _searched ? '「$_keyword」找到 ${_list.length} 部' : '按题材聚合的热门 · 一集三分钟，通勤刚好',
+          subtitle: _searched
+              ? '「$_keyword」找到 ${_list.length} 部'
+              : (channel.rankId == null ? '红果官网分类推荐 · 一集三分钟，通勤刚好' : '红果官网${channel.label}榜 · 按热度排序'),
           trailing: _DramaSearchBox(
             controller: _controller,
             focus: _focus,
             onSearch: () => _search(),
             onClear: () {
               _controller.clear();
-              _loadFeatured();
+              _loadChannel();
             },
           ),
         ),
@@ -128,7 +196,16 @@ class _DramaPageState extends State<DramaPage> with AutomaticKeepAliveClientMixi
           spacing: 7,
           runSpacing: 8,
           children: [
-            PillTab(label: '热门', active: !_searched, onTap: _loadFeatured),
+            for (var i = 0; i < _Channel.all.length; i++)
+              PillTab(
+                label: _Channel.all[i].label,
+                active: !_searched && _channel == i,
+                onTap: () {
+                  if (_channel == i && !_searched) return;
+                  setState(() => _channel = i);
+                  _loadChannel();
+                },
+              ),
             for (final t in _topics)
               PillTab(
                 label: t,
@@ -138,11 +215,38 @@ class _DramaPageState extends State<DramaPage> with AutomaticKeepAliveClientMixi
           ],
         ),
         SectionHeader(
-          title: _searched ? '搜索结果' : '正在热播',
+          title: _searched
+              ? '搜索结果'
+              : (channel.rankId == null ? '正在热播' : channel.label),
           padding: const EdgeInsets.only(top: 20, bottom: 12),
-          trailing: _list.isEmpty ? null : Text('${_list.length} 部', style: uiStyle(size: 11, color: c.textTertiary)),
+          trailing: _pager(c),
         ),
         Expanded(child: _body(c)),
+      ],
+    );
+  }
+
+  Widget? _pager(AppColors c) {
+    if (_searched) {
+      return _list.isEmpty ? null : Text('${_list.length} 部', style: uiStyle(size: 11, color: c.textTertiary));
+    }
+    if (_totalPages <= 1) {
+      return _list.isEmpty ? null : Text('${_list.length} 部', style: uiStyle(size: 11, color: c.textTertiary));
+    }
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconAction(
+          icon: Icons.chevron_left,
+          tooltip: '上一页',
+          onPressed: _page > 1 ? () => _goPage(_page - 1) : null,
+        ),
+        Text('$_page / $_totalPages', style: monoStyle(size: 11, color: c.textSecondary)),
+        IconAction(
+          icon: Icons.chevron_right,
+          tooltip: '下一页',
+          onPressed: _page < _totalPages ? () => _goPage(_page + 1) : null,
+        ),
       ],
     );
   }
@@ -165,7 +269,7 @@ class _DramaPageState extends State<DramaPage> with AutomaticKeepAliveClientMixi
       return EmptyState(
         title: '短剧没加载出来',
         description: _error,
-        action: AppButton(label: '重试', onPressed: _searched ? () => _search() : _loadFeatured),
+        action: AppButton(label: '重试', onPressed: _searched ? () => _search() : () => _loadChannel(refresh: true)),
       );
     }
     if (_list.isEmpty) {
@@ -271,9 +375,7 @@ class _DramaCardState extends State<_DramaCard> {
   Widget build(BuildContext context) {
     final c = context.colors;
     final d = widget.drama;
-    final subtitle = d.playCountText.isNotEmpty
-        ? d.playCountText
-        : (d.episodeCount > 0 ? '共 ${d.episodeCount} 集' : d.category);
+    final subtitle = d.cardSubtitle;
 
     return MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
@@ -315,6 +417,41 @@ class _DramaCardState extends State<_DramaCard> {
                       ),
                     ),
                   ),
+                  // 榜单名次角标
+                  if (d.rank > 0)
+                    Positioned(
+                      left: 6,
+                      top: 6,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: c.accent,
+                          borderRadius: BorderRadius.circular(5),
+                        ),
+                        child: Text('${d.rank}', style: monoStyle(size: 10, color: c.onAccent, weight: FontWeight.w600)),
+                      ),
+                    ),
+                  // 评分
+                  if (d.score.isNotEmpty)
+                    Positioned(
+                      right: 6,
+                      top: 6,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.62),
+                          borderRadius: BorderRadius.circular(5),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.star_rounded, size: 10, color: Color(0xFFFFC46B)),
+                            const SizedBox(width: 2),
+                            Text(d.score, style: uiStyle(size: 9.5, color: Colors.white)),
+                          ],
+                        ),
+                      ),
+                    ),
                   if (d.episodeCount > 0)
                     Positioned(
                       right: 6,

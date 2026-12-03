@@ -336,6 +336,65 @@ README 明确写「本仓库只用于发布安装包，不包含源代码」。�
 
 结论：**红果的 x-argus / x-ladon 用的是它自己 App 的密钥，不能拿番茄的密钥代签**。
 要真正播放，只有三条路：拿到红果的签名密钥（或源码）、让上游提供可播地址、或者用 WebView
-加载官方 H5 播放页（目前 hongguoduanju.com 还没有公开的 H5 播放页，只有下载落地页）。
+加载官方 H5 播放页。番茄这边的「推荐 / 找剧 / 剧集目录 / 每集视频模型」已经可用（见 §7），播放仍是缺口。
 
-番茄这边的「推荐 / 找剧 / 剧集目录 / 每集视频模型」已经可用（见 §7），播放仍是缺口。
+### 11.1 补充复核（2026-12-03）：两个开源红果项目暴露的接口
+
+这次拿到的是**有源码**的两个项目，不再是黑盒 exe：
+
+- `D:/project/Fanqie/hongguoTV`：React Native / Kotlin TV 客户端 + `server/` 内容服务，
+  核心是 `server/vendor/hongguo.cjs`（GPL 源，drpy 系），走官网 SSR + 番茄 App 签名。
+- `D:/project/Fanqie/hongguo-drama`：Electron 下载器，`src/native/` 下有完整的
+  `playback-v5.js` / `playback-signature.js` / `playback-device.js` / `app-source.js`，
+  以及 `source-packs/hongguo-playback.payload.json` 里的播放路由清单。
+
+**接口清单（这次真正摸清的部分）**
+
+| 类别 | 接口 / 页面 | 签名 | 状态 |
+| --- | --- | --- | --- |
+| 官网分类推荐 | `hongguoduanju.com/category?tab=1&sort_type=1&page=N` → `_ROUTER_DATA.loaderData['category_$'].recommendList` | 无 | ✅ 可用，24/页，共 34 页 800 部 |
+| 官网榜单 | `hongguoduanju.com/rank/<route>` → `loaderData['rank_<route>/page'].content.rankList` | 无 | ✅ 可用，20/页，4 个榜（hot-drama / hot-real-drama / hot-comic-drama / hot-ai-drama） |
+| 官网详情 | `hongguoduanju.com/detail?series_id=<id>` → `loaderData['detail_page'].seriesDetail`（含 `vid_list`） | 无 | ✅ 可用，5 个免费集 vid |
+| 官网播放页 | `hongguoduanju.com/player/<series_id>` | 无 | ✅ HTTP 200，浏览器可打开（`protectedPlayback: true`） |
+| 官网搜索 | `hongguoduanju.com/search/<kw>?page=N` | 无 | ❌ 页面无 SSR 数据（客户端渲染），仍用番茄 App 搜索 |
+| App 搜索 | `api5-normal-sinfonlinea.fqnovel.com/reading/bookapi/search/tab/v` | x-gorgon/x-medusa/x-helios | ⚠️ 写死设备指纹 → 200 空 body |
+| 播放取源 | `multi_video_model/player/v1`、`preload/v1`、`video_model/v1`、`video_tab/...` | V5（x-medusa/x-helios）或 551（x-argus/x-ladon） | ❌ 200 空 body / PARAM_INVALID |
+| 匿名设备注册 | `log5-applog-lf.fqnovel.com/service/2/device_register/` | ttEncrypt（gzip+SHA512+AES-CBC） | ✅ 能拿到动态 device_id/iid |
+
+**关于播放地址：这次把上一轮的缺口补测到底了。** `hongguo-drama` 比 `hongguoTV` 更完整：
+它先做匿名设备注册拿动态身份，再用 V5 签名（`signPlaybackV5`，aid=8662，gzip body，
+`x-medusa`/`x-helios`/`x-khronos`）或 551 Argus/Ladon（`LICENSE_ID=1611921764`）打播放接口。
+实测（Node 直跑其源码）：**设备注册成功**（返回真实 device_id / install_id），但随后
+`preload/v1`、`player/v1`、`multi_video_model/v1` 全部 **HTTP 200 + 空 body**，
+`video_tab` 返回 `PARAM_INVALID`。也就是说即使用上完整签名与动态身份，2026-12 这批
+公共常量/协议版本下依然拿不到 `video_list` / `main_url`。结论不变：**播放地址必须由官方
+播放器 SDK 在受限环境里换取，纯 HTTP 客户端拿不到**。
+
+**因此本项目采用「能用上的那部分」：**
+
+1. 新增 `lib/data/sources/fanqie/hongguo_web_api.dart` + `hongguo_repository.dart`，
+   用官网 SSR 做短剧页主数据源（分类推荐 / 4 个榜单 / 详情 / 分集 vid），
+   全部纯 HTTP GET、无需签名；官网失败时回退到原来的番茄题材聚合。
+   官网数据还带评分、热度、演员、标签、榜单名次，比番茄搜索卡片更全。
+2. `Drama` 增加 `source` / `score` / `heatText` / `tags` / `rank` / `vids` / `webPath`，
+   保持旧 JSON 兼容。
+3. 短剧详情页对官网来源提供「在浏览器打开官方播放页」（`url_launcher` 打开
+   `hongguoduanju.com/player/<series_id>`）——这是实测可用、真正能看剧的入口；
+   选集展示官网下发的 vid，不假装能直接播。
+4. 搜索框 / 题材词仍走番茄 App 网关（§7 已验证可用）。
+
+**SSR 解析要点（换机器调试别再踩）：**
+
+- 页面里 `_ROUTER_DATA` 出现十几次，只有 `<script ...>_ROUTER_DATA = {…}` 第一次是赋值；
+  从标记后第一个 `{` 做括号配对（跳过字符串内的括号与转义引号）即可截取 JSON。
+- `loaderData` 的 key 会变：`category_$` / `rank_hot-drama/page` / `detail_page` /
+  `player_(series_id)\page`，所以按「哪个节点含 recommendList / rankList / seriesDetail」
+  去找，别写死 key。榜单的 `rankList` 在 `content` 里，分类的 `recommendList` 在节点顶层。
+- URL 被双重转义（`https:\u002F\u002F`、`\u0026`），解析后要还原。
+- 官网 `/category?...` 会 301 到 `/category/real-drama?...`，HttpClient 需跟随重定向；
+  UA 用普通浏览器 UA 即可，不需要 App UA。
+- 分类/榜单字段是两套：分类用 `series_id`/`series_name`/`series_cover`/`rating`/`celebrities`，
+  榜单用 `seriesId`/`title`/`cover`/`scoreText`/`heatText`/`episodeVids`/`rank`。
+- `hongguoTV/server/provider.mjs` 里已用 `category_$`，而 `vendor/hongguo.cjs` 的
+  `categoryData()` 还查旧的 `category_page`（已过期），榜单 `rankData()` 的
+  `data-fn-args` 正则也已失效——以实测结构为准。

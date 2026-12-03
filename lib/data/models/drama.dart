@@ -16,6 +16,13 @@ class Drama {
     this.playCount = 0,
     this.durationSeconds = 0,
     this.producer = '',
+    this.source = 'app',
+    this.score = '',
+    this.heatText = '',
+    this.tags = const <String>[],
+    this.rank = 0,
+    this.vids = const <String>[],
+    this.webPath = '',
   });
 
   final String id;
@@ -39,6 +46,49 @@ class Drama {
   /// 出品方
   final String producer;
 
+  /// 数据来源：'app' 番茄 App 网关（搜索/目录），'web' 红果官网 SSR。
+  /// 官网数据自带分集 vid 与评分热度，详情页据此走不同取数路径。
+  final String source;
+
+  /// 评分文本，例如「9.4」「9.5分」（官网数据）
+  final String score;
+
+  /// 热度文本，例如「7949万热度」（官网榜单）
+  final String heatText;
+
+  /// 题材/内容标签（官网数据）
+  final List<String> tags;
+
+  /// 榜单名次，0 表示不是榜单条目
+  final int rank;
+
+  /// 官网详情给的可播放分集 vid 列表（如 v1_xxx）
+  final List<String> vids;
+
+  /// 官网相对路径，例如 '/detail?series_id=xxx'（榜单数据）
+  final String webPath;
+
+  bool get isWeb => source == 'web';
+
+  /// 卡片副标题：优先热度、评分，其次播放量/集数
+  String get cardSubtitle {
+    if (heatText.isNotEmpty) return heatText;
+    if (score.isNotEmpty) return '$score 分';
+    if (playCountText.isNotEmpty) return playCountText;
+    if (episodeCount > 0) return '全 $episodeCount 集';
+    return category;
+  }
+
+  /// 官网播放页（浏览器可打开，桌面端内嵌不了官方播放器）
+  String get playerUrl {
+    if (webPath.startsWith('/player/')) return 'https://hongguoduanju.com$webPath';
+    if (id.isEmpty) return '';
+    return 'https://hongguoduanju.com/player/$id';
+  }
+
+  String get detailUrl =>
+      webPath.startsWith('/detail') ? 'https://hongguoduanju.com$webPath' : 'https://hongguoduanju.com/detail?series_id=$id';
+
   List<String> get roles =>
       role.split(RegExp(r'[,，/、]')).map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
 
@@ -60,6 +110,13 @@ class Drama {
         'playCount': playCount,
         'durationSeconds': durationSeconds,
         'producer': producer,
+        'source': source,
+        'score': score,
+        'heatText': heatText,
+        'tags': tags,
+        'rank': rank,
+        'vids': vids,
+        'webPath': webPath,
       };
 
   factory Drama.fromJson(Map<String, dynamic> json) => Drama(
@@ -73,7 +130,21 @@ class Drama {
         playCount: num.tryParse('${json['playCount'] ?? 0}')?.toInt() ?? 0,
         durationSeconds: num.tryParse('${json['durationSeconds'] ?? 0}')?.toInt() ?? 0,
         producer: '${json['producer'] ?? ''}',
+        source: '${json['source'] ?? 'app'}',
+        score: '${json['score'] ?? ''}',
+        heatText: '${json['heatText'] ?? ''}',
+        tags: _stringList(json['tags']),
+        rank: num.tryParse('${json['rank'] ?? 0}')?.toInt() ?? 0,
+        vids: _stringList(json['vids']),
+        webPath: '${json['webPath'] ?? ''}',
       );
+
+  static List<String> _stringList(Object? value) {
+    if (value is List) {
+      return value.map((e) => '$e').where((e) => e.isNotEmpty).toList();
+    }
+    return const <String>[];
+  }
 }
 
 class DramaEpisode {

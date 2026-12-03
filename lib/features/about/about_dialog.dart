@@ -8,7 +8,6 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/app_info.dart';
 import '../../ui/theme/app_theme.dart';
-import '../../ui/theme/tokens.dart';
 import '../../ui/widgets/common.dart';
 
 /// 本项目地址：关于弹窗里的「项目主页」都指向这里

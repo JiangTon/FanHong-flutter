@@ -1,15 +1,19 @@
-/// 短剧详情：简介、主演、选集。
+/// 短剧详情：简介、主演、评分、选集。
 ///
-/// 单集点开是一个信息面板（时长、清晰度、体积、视频 ID）：
-/// 番茄的播放地址由客户端播放器 SDK 用 vid 另取，HTTP 接口不下发，
-/// 所以这里不假装能直接播，而是把能拿到的东西给全，并说明边界。
+/// 两种来源分开处理：
+/// - 红果官网（isWeb）：详情与分集 vid 来自 SSR，HTTP 层不给播放地址，
+///   但官网 `/player/<series_id>` 播放页是真实可用的，提供浏览器入口。
+/// - 番茄 App 网关：单集可解出视频模型，点开是信息面板（时长/清晰度/vid）。
 library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/models/drama.dart';
 import '../../data/repositories/drama_repository.dart';
+import '../../data/repositories/hongguo_repository.dart';
+import '../../data/sources/fanqie/hongguo_web_api.dart';
 import '../../ui/theme/app_theme.dart';
 import '../../ui/theme/tokens.dart';
 import '../../ui/widgets/common.dart';
@@ -40,22 +44,35 @@ class _DramaDetailPageState extends State<DramaDetailPage> {
     _load();
   }
 
+  bool get _isWeb => widget.preview?.isWeb ?? false;
+
   Future<void> _load() async {
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      final results = await Future.wait([
-        DramaRepository.instance.detail(widget.dramaId),
-        DramaRepository.instance.episodes(widget.dramaId),
-      ]);
-      if (!mounted) return;
-      setState(() {
-        _drama = results[0] as Drama;
-        _episodes = results[1] as List<DramaEpisode>;
-        _loading = false;
-      });
+      if (_isWeb) {
+        final drama = await HongguoRepository.instance.detail(widget.dramaId, preview: widget.preview);
+        final episodes = await HongguoRepository.instance.episodes(drama);
+        if (!mounted) return;
+        setState(() {
+          _drama = drama;
+          _episodes = episodes;
+          _loading = false;
+        });
+      } else {
+        final results = await Future.wait([
+          DramaRepository.instance.detail(widget.dramaId),
+          DramaRepository.instance.episodes(widget.dramaId),
+        ]);
+        if (!mounted) return;
+        setState(() {
+          _drama = results[0] as Drama;
+          _episodes = results[1] as List<DramaEpisode>;
+          _loading = false;
+        });
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -63,6 +80,12 @@ class _DramaDetailPageState extends State<DramaDetailPage> {
         _error = '$e'.replaceFirst('HttpError: ', '');
       });
     }
+  }
+
+  Future<void> _openPlayer() async {
+    final url = HongguoWebApi.playerUrl(widget.dramaId);
+    final ok = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+    if (!ok && mounted) showToast(context, '没能打开浏览器，请手动访问官网播放页');
   }
 
   @override
@@ -113,6 +136,16 @@ class _DramaDetailPageState extends State<DramaDetailPage> {
               style: serifStyle(size: 15.5, weight: FontWeight.w600, color: c.textPrimary),
             ),
           ),
+          if (_isWeb)
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: AppButton(
+                label: '在浏览器观看',
+                dense: true,
+                icon: Icons.open_in_new,
+                onPressed: _openPlayer,
+              ),
+            ),
           if (drama != null && drama.id.isNotEmpty)
             IconAction(
               icon: Icons.link,
@@ -156,7 +189,8 @@ class _DramaDetailPageState extends State<DramaDetailPage> {
                   const SizedBox(height: 10),
                   _meta(c, '题材', drama.category),
                   _meta(c, '集数', drama.episodeCount > 0 ? '${drama.episodeCount} 集' : '—'),
-                  _meta(c, '热度', drama.playCountText),
+                  _meta(c, '评分', drama.score.isNotEmpty ? '${drama.score} 分' : drama.playCountText),
+                  _meta(c, '热度', drama.heatText),
                   _meta(c, '主演', drama.roles.join('、')),
                   _meta(c, '出品', drama.producer),
                   const SizedBox(height: 10),
@@ -164,9 +198,10 @@ class _DramaDetailPageState extends State<DramaDetailPage> {
                     spacing: 8,
                     runSpacing: 6,
                     children: [
-                      if (drama.episodeCount > 0)
-                        _chip(c, '全 ${drama.episodeCount} 集'),
+                      if (drama.rank > 0) _chip(c, '榜单第 ${drama.rank} 名'),
+                      if (drama.episodeCount > 0) _chip(c, '全 ${drama.episodeCount} 集'),
                       if (_episodes.isNotEmpty) _chip(c, '可看 ${_episodes.length} 集'),
+                      for (final tag in drama.tags.take(3)) _chip(c, tag),
                     ],
                   ),
                 ],
@@ -237,9 +272,21 @@ class _DramaDetailPageState extends State<DramaDetailPage> {
           ],
         ),
         const SizedBox(height: 16),
+        if (_isWeb) ...[
+          AppButton(
+            label: '在浏览器打开官方播放页',
+            icon: Icons.open_in_new,
+            dense: true,
+            onPressed: _openPlayer,
+          ),
+          const SizedBox(height: 10),
+        ],
         Text(
-          '播放由番茄客户端的播放器通道提供，桌面端拿到的是每集的视频编号，'
-          '没有可直接播放的地址。这里可以查看每集的时长与清晰度。',
+          _isWeb
+              ? '官网只下发每集的视频编号（vid），播放地址由官方播放器在页面里换取。'
+                  '桌面客户端不内嵌官方播放器，点上方按钮可在浏览器中观看。'
+              : '播放由番茄客户端的播放器通道提供，桌面端拿到的是每集的视频编号，'
+                  '没有可直接播放的地址。这里可以查看每集的时长与清晰度。',
           style: TextStyle(fontSize: 10.5, height: 1.8, color: c.textSecondary.withValues(alpha: 0.8)),
         ),
       ],
@@ -255,6 +302,7 @@ class _DramaDetailPageState extends State<DramaDetailPage> {
         dramaId: widget.dramaId,
         episode: ep,
         cover: _drama?.cover ?? '',
+        web: _isWeb,
       ),
     );
   }
@@ -338,11 +386,12 @@ class _EpisodeChipState extends State<_EpisodeChip> {
 
 /// 单集信息面板
 class _EpisodeSheet extends StatefulWidget {
-  const _EpisodeSheet({required this.dramaId, required this.episode, required this.cover});
+  const _EpisodeSheet({required this.dramaId, required this.episode, required this.cover, required this.web});
 
   final String dramaId;
   final DramaEpisode episode;
   final String cover;
+  final bool web;
 
   @override
   State<_EpisodeSheet> createState() => _EpisodeSheetState();
@@ -356,7 +405,7 @@ class _EpisodeSheetState extends State<_EpisodeSheet> {
   @override
   void initState() {
     super.initState();
-    _load();
+    if (!widget.web) _load();
   }
 
   Future<void> _load() async {
@@ -379,6 +428,10 @@ class _EpisodeSheetState extends State<_EpisodeSheet> {
         _failed = true;
       });
     }
+  }
+
+  Future<void> _openPlayer() async {
+    await launchUrl(Uri.parse(HongguoWebApi.playerUrl(widget.dramaId)), mode: LaunchMode.externalApplication);
   }
 
   @override
@@ -409,7 +462,21 @@ class _EpisodeSheetState extends State<_EpisodeSheet> {
             ],
           ),
           const SizedBox(height: 14),
-          if (_loading)
+          if (widget.web) ...[
+            Text(
+              '这一集的视频编号（vid）由官网下发，播放地址在官方播放页里换取。',
+              style: TextStyle(fontSize: 12, height: 1.7, color: c.textSecondary),
+            ),
+            const SizedBox(height: 8),
+            SelectableText('vid ${ep.id}', style: TextStyle(fontSize: 10.5, color: c.textTertiary)),
+            const SizedBox(height: 12),
+            AppButton(
+              label: '在浏览器观看这一部',
+              icon: Icons.open_in_new,
+              dense: true,
+              onPressed: _openPlayer,
+            ),
+          ] else if (_loading)
             Row(
               children: [
                 const SizedBox(
@@ -430,8 +497,10 @@ class _EpisodeSheetState extends State<_EpisodeSheet> {
             _videoInfo(c, _video!),
           const SizedBox(height: 16),
           Text(
-            '番茄把播放地址交给客户端的播放器 SDK 用视频编号换取，接口层不直接给地址；'
-            '所以这个客户端能浏览剧集与每集信息，播放仍在官方 App 里完成。',
+            widget.web
+                ? '官网播放页在浏览器中打开后即可选集观看；桌面客户端只展示元数据，不内嵌官方播放器。'
+                : '番茄把播放地址交给客户端的播放器 SDK 用视频编号换取，接口层不直接给地址；'
+                    '所以这个客户端能浏览剧集与每集信息，播放仍在官方 App 里完成。',
             style: TextStyle(fontSize: 10.5, height: 1.85, color: c.textSecondary.withValues(alpha: 0.85)),
           ),
         ],

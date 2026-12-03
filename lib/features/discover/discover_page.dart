@@ -8,7 +8,6 @@ import '../../data/models/book.dart';
 import '../../data/repositories/discover_repository.dart';
 import '../../data/sources/fanqie/web_api.dart';
 import '../../ui/theme/app_theme.dart';
-import '../../ui/theme/tokens.dart';
 import '../../ui/widgets/common.dart';
 
 /// 「分类」用一个特殊 id，和四个榜单区分开
