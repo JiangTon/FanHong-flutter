@@ -1,6 +1,8 @@
 /// 开源与关于。
 library;
 
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -10,6 +12,28 @@ import '../../ui/widgets/common.dart';
 
 /// 本项目地址：关于弹窗里的「项目主页」都指向这里
 const String projectUrl = 'https://github.com/JiangTon/Fanqie-story-flutter';
+
+/// 构建时间取 `data/app.so` 的修改时间——Dart 代码编译进这个文件，
+/// 它比 exe 的时间戳可靠（exe 只在 runner 改动时才会重新链接）。
+/// 这样打开关于弹窗就能确认「我跑的是不是最新构建」。
+String buildStamp() {
+  try {
+    final exe = File(Platform.resolvedExecutable);
+    final so = File('${exe.parent.path}${Platform.pathSeparator}data${Platform.pathSeparator}app.so');
+    final file = so.existsSync() ? so : exe;
+    final t = file.statSync().modified;
+    String two(int v) => v.toString().padLeft(2, '0');
+    final os = switch (Platform.operatingSystem) {
+      'windows' => 'Windows',
+      'macos' => 'macOS',
+      'linux' => 'Linux',
+      final other => other,
+    };
+    return '${t.year}-${two(t.month)}-${two(t.day)} ${two(t.hour)}:${two(t.minute)} · $os';
+  } catch (_) {
+    return '';
+  }
+}
 
 Future<void> showAboutDialogBox(BuildContext context) async {
   await showDialog<void>(
@@ -58,6 +82,10 @@ Future<void> showAboutDialogBox(BuildContext context) async {
                           Text('番茄故事', style: serifStyle(size: 19, weight: FontWeight.w600, color: c.textPrimary, letterSpacing: 0.4)),
                           const SizedBox(height: 4),
                           Text('阅读、离线与导出 · 跨平台桌面客户端', style: uiStyle(size: 11.5, color: c.textTertiary)),
+                          if (buildStamp().isNotEmpty) ...[
+                            const SizedBox(height: 3),
+                            Text('构建于 ${buildStamp()}', style: monoStyle(size: 10, color: c.textTertiary)),
+                          ],
                         ],
                       ),
                     ),

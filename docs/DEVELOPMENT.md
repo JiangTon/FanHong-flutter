@@ -66,6 +66,20 @@ Windows 上 `fanqie_story.exe` 只是外壳：
 
 判断有没有重新构建，看这两个文件的时间，不是看 exe。曾经因为看 exe 时间误判「已经是最新构建」，结果跑的是旧逻辑。
 
+`fanqie_story.exe` 的时间常年不变（CMake 只在 runner 源码改动时才重新链接），所以现在**关于弹窗里直接显示构建时间**：取 `data/app.so` 的修改时间，格式 `构建于 2026-12-03 11:40 · Windows`。打开关于就能确认手里这份是不是刚构建的。
+
+改完界面的标准流程：
+
+```bash
+flutter build windows --release
+# 确认 app.so 时间是刚才
+ls -l build/windows/x64/runner/Release/data/app.so
+# 直接跑这个路径，别拷 exe 单独运行（缺 data/ 会起不来）
+build/windows/x64/runner/Release/fanqie_story.exe
+```
+
+如果构建时应用还开着，Windows 会锁住 `app.so` 导致写入失败；先退出应用再构建。
+
 ---
 
 ## 3. 分层与改动落点
