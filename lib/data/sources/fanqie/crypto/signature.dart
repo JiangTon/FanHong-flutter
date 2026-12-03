@@ -96,7 +96,7 @@ class _Pb {
   }
 }
 
-String getArgus(String query, String xssStub, int timestamp, int randInt) {
+String getArgus(String query, String xssStub, int timestamp, int randInt, {String appAid = aid, String appLicense = licenseId}) {
   final deviceId = _queryValue(query, 'device_id') ?? '';
   final versionName = _queryValue(query, 'version_name') ?? '';
 
@@ -109,9 +109,9 @@ String getArgus(String query, String xssStub, int timestamp, int randInt) {
     ..varint(1, 0x20200929 * 2)
     ..varint(2, 2)
     ..varint(3, randInt)
-    ..string(4, aid)
+    ..string(4, appAid)
     ..string(5, deviceId)
-    ..string(6, licenseId)
+    ..string(6, appLicense)
     ..string(7, versionName)
     ..string(8, sdkVersion)
     ..varint(9, sdkVersionInt)
@@ -171,9 +171,9 @@ String getArgus(String query, String xssStub, int timestamp, int randInt) {
   return b64Encode(<int>[..._lowRand, ...ciphertext]);
 }
 
-String getLadon(int timestamp, List<int> rand4) {
-  final plaintext = '$timestamp-$licenseId-$aid';
-  final key = md5Hex(<int>[...rand4, ...utf8.encode(aid)]);
+String getLadon(int timestamp, List<int> rand4, {String appAid = aid, String appLicense = licenseId}) {
+  final plaintext = '$timestamp-$appLicense-$appAid';
+  final key = md5Hex(<int>[...rand4, ...utf8.encode(appAid)]);
   final cipher = speckEncrypt(utf8.encode(key), utf8.encode(plaintext));
   return b64Encode(<int>[...rand4, ...cipher]);
 }
@@ -202,15 +202,28 @@ Map<String, String> signRequestWith(
 
 final Random _rand = Random.secure();
 
-Map<String, String> signRequest(String url, {List<int>? body}) {
+Map<String, String> signRequest(
+  String url, {
+  List<int>? body,
+  String? appAid,
+  String? appLicense,
+}) {
   final nowMs = DateTime.now().millisecondsSinceEpoch;
-  return signRequestWith(
-    url,
-    body: body,
-    nowMs: nowMs,
-    randInt: _rand.nextInt(0x7FFFFFFF),
-    rand4: List<int>.generate(4, (_) => _rand.nextInt(256)),
-  );
+  final ts = nowMs ~/ 1000;
+  final uri = Uri.tryParse(url);
+  final query = uri?.query ?? '';
+  final xssStub = body == null ? '' : md5Hex(body);
+  final rand4 = List<int>.generate(4, (_) => _rand.nextInt(256));
+  final aidValue = appAid ?? aid;
+  final licenseValue = appLicense ?? licenseId;
+  final headers = <String, String>{
+    'x-argus': getArgus(query, xssStub, ts, _rand.nextInt(0x7FFFFFFF), appAid: aidValue, appLicense: licenseValue),
+    'x-ladon': getLadon(ts, rand4, appAid: aidValue, appLicense: licenseValue),
+    'x-khronos': '$ts',
+    'x-ss-req-ticket': '$nowMs',
+  };
+  if (body != null) headers['X-SS-STUB'] = xssStub;
+  return headers;
 }
 
 // ------------------------------------------------------------------ TTEncrypt

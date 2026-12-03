@@ -59,14 +59,14 @@ env -u HTTP_PROXY -u HTTPS_PROXY -u http_proxy -u https_proxy \
 
 ### 坑 3：exe 的时间戳不代表代码是新的
 
-Windows 上 `fanqie_story.exe` 只是外壳：
+Windows 上 `fanhong.exe` 只是外壳：
 
 - Release 的 Dart 代码在 `build/windows/x64/runner/Release/data/app.so`
 - Debug 的 Dart 代码在 `build/windows/x64/runner/Debug/data/flutter_assets/kernel_blob.bin`
 
 判断有没有重新构建，看这两个文件的时间，不是看 exe。曾经因为看 exe 时间误判「已经是最新构建」，结果跑的是旧逻辑。
 
-`fanqie_story.exe` 的时间常年不变（CMake 只在 runner 源码改动时才重新链接），所以现在**关于弹窗里直接显示构建时间**：取 `data/app.so` 的修改时间，格式 `构建于 2026-12-03 11:40 · Windows`。打开关于就能确认手里这份是不是刚构建的。
+`fanhong.exe` 的时间常年不变（CMake 只在 runner 源码改动时才重新链接），所以现在**关于弹窗里直接显示构建时间**：取 `data/app.so` 的修改时间，格式 `构建于 2026-12-03 11:40 · Windows`。打开关于就能确认手里这份是不是刚构建的。
 
 改完界面的标准流程：
 
@@ -75,7 +75,7 @@ flutter build windows --release
 # 确认 app.so 时间是刚才
 ls -l build/windows/x64/runner/Release/data/app.so
 # 直接跑这个路径，别拷 exe 单独运行（缺 data/ 会起不来）
-build/windows/x64/runner/Release/fanqie_story.exe
+build/windows/x64/runner/Release/fanhong.exe
 ```
 
 如果构建时应用还开着，Windows 会锁住 `app.so` 导致写入失败；先退出应用再构建。
@@ -173,10 +173,10 @@ ui/widgets/common.dart  AppButton / IconButton / BookCover / BookCard / RankBook
 
 ```bash
 # 指到临时目录，启动后应该看到它自动建出五个子目录
-echo '{"root":"D:/tmp_fq_data"}' > "%APPDATA%\com.fanqie\fanqie_story\location.json"
+echo '{"root":"D:/tmp_fq_data"}' > "%APPDATA%\com.fanqie\fanhong\location.json"
 
 # 恢复
-del "%APPDATA%\com.fanqie\fanqie_story\location.json"
+del "%APPDATA%\com.fanqie\fanhong\location.json"
 ```
 
 ---
@@ -210,7 +210,7 @@ del "%APPDATA%\com.fanqie\fanqie_story\location.json"
 | 5 | 云端书架失败变成未捕获异常 | `load()` 内直接 await sync | try/catch 包住，只打日志 |
 | 6 | 连续阅读时每章都要等 6 秒 | 预取一章一请求，排在限流后面 | 预取合批 + 后台低优先级 |
 | 7 | 长章节滚动卡 | 每次滚动 setState 重建整页正文 | 章内进度改 `ValueNotifier` 局部刷新 |
-| 8 | 数据目录出现 `fanqie_story\fanqie_story` | `path_provider` 已按应用隔离，又套了一层 | 直接用 `getApplicationSupportDirectory()` |
+| 8 | 数据目录出现 `fanhong\fanhong` | `path_provider` 已按应用隔离，又套了一层 | 直接用 `getApplicationSupportDirectory()` |
 | 9 | 详情页把连载书写成「已完结」，完本榜过滤后一本不剩 | `creationStatus` 语义反了（0 其实是完结） | 用书页 HTML 的「连载中/已完结」逐本核对后改正 |
 | 10 | 完本榜按分类过滤后翻页重复请求同一页 | 用 `books.length` 推算页码，过滤后长度会变 | 单独记 `_sourcePage`，按源页计数 |
 | 11 | 短剧搜索 9 部只显示 1 部 | `video_data` 是**数组**，且存在两套字段名 | 取 `first`，并兼容 `series_*` 与 `title/cover/sub_title` 两套 |
@@ -257,7 +257,7 @@ del "%APPDATA%\com.fanqie\fanqie_story\location.json"
 
 ## 9. Git
 
-- 远端：`git@github.com:JiangTon/Fanqie-story-flutter.git`（**SSH**，HTTPS 在本机证书吊销检查失败）
+- 远端：`git@github.com:JiangTon/FanHong-flutter.git`（**SSH**，HTTPS 在本机证书吊销检查失败）
 - 已忽略：`build/`、`.dart_tool/`、IDE 目录
 - 不要提交：`data/device.json`、`data/account.json` 这类运行时数据（本来只在 `%APPDATA%`，不在仓库里）
 - 提交前建议：`flutter analyze` 应 0 error / 0 warning；`flutter test` 应全绿

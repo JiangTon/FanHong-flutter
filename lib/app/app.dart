@@ -59,7 +59,7 @@ class _FanqieAppState extends State<FanqieApp> with WidgetsBindingObserver {
           };
           final colors = dark ? AppColors.dark : AppColors.light;
           return MaterialApp(
-            title: '番茄故事',
+            title: '番红',
             debugShowCheckedModeBanner: false,
             navigatorKey: rootNavigatorKey,
             theme: buildTheme(colors),

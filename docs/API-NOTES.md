@@ -306,3 +306,36 @@ FANQIE_LIVE=1 flutter test test/drama_live_test.dart    # 短剧搜索 → 详�
 三个 live 测试都会打印实际拿到多少条数据，接口变了会直接体现在数字上。
 
 临时探路不要污染 `test/`，建一个 `test/probe_test.dart` 跑完就删（`FANQIE_LIVE=1` 才会执行）。
+
+
+---
+
+## 11. 短剧播放：为什么不能直接播（2026-12 复核）
+
+`D://project//Fanqie//hongguo-player` 只有发布出来的 exe（Wails：Go + Vue + WebView2），
+README 明确写「本仓库只用于发布安装包，不包含源代码」。它的播放链路是：
+本机 127.0.0.1 起一个服务 → 用红果 App 的签名换 `multi_video_model` → 代理视频流给 WebView2。
+
+从二进制里能提取到的接口与参数（用 `grep -a` / ASCII 串）：
+
+| 用途 | 路径 |
+| --- | --- |
+| 播放地址 | `/novel/player/multi_video_model/player/v1/`（还有 `default` / `preload`） |
+| 推荐流 | `/reading/bookapi/video_tab/multi_video_model/v1/`（`cursor` + `count`，还带 `[{"scene":"1","StreamCount":1,"StreamType":"1"}]`） |
+| 网关 | `api5-normal.fqnovel.com` / `api3-normal.fqnovel.com`（还有 `novel.snssdk.com`） |
+| 红果参数 | `aid=8662`、`app_name=novelread`、`version_code=73932`、包名 `com.phoenix.read`、UA `com.phoenix.read/73932 (...)` |
+| 疑似 license | `48688`（首页 404 页里的 `e="8662",t="48688"`） |
+
+实测结论（`test/_hg_probe_test.dart` 跑过，已删）：
+
+- 用番茄的 aid=1967 签名打 `multi_video_model`：一律 **HTTP 200 + 空响应**，和「签名不对」的表现一致；
+- 把签名器参数化成红果的 aid=8662 / license=48688 再打：仍是空响应；
+- GET 改 POST、加 `video_model`、加 `item_id`、换 `api3` / `novel.snssdk.com`：都不行；
+- 不签名直连：`multi_video_model` 空响应；`video_tab` 在 `reading.snssdk.com` 返回
+  `{"code":100103,"message":"PARAM_INVALID"}`（说明签名被接受、参数不对，值得继续试参）。
+
+结论：**红果的 x-argus / x-ladon 用的是它自己 App 的密钥，不能拿番茄的密钥代签**。
+要真正播放，只有三条路：拿到红果的签名密钥（或源码）、让上游提供可播地址、或者用 WebView
+加载官方 H5 播放页（目前 hongguoduanju.com 还没有公开的 H5 播放页，只有下载落地页）。
+
+番茄这边的「推荐 / 找剧 / 剧集目录 / 每集视频模型」已经可用（见 §7），播放仍是缺口。

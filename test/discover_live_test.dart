@@ -5,9 +5,9 @@ library;
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:fanqie_story/core/storage/paths.dart';
-import 'package:fanqie_story/data/repositories/discover_repository.dart';
-import 'package:fanqie_story/data/sources/fanqie/app_api.dart';
+import 'package:fanhong/core/storage/paths.dart';
+import 'package:fanhong/data/repositories/discover_repository.dart';
+import 'package:fanhong/data/sources/fanqie/app_api.dart';
 
 void main() {
   final live = Platform.environment['FANQIE_LIVE'] == '1';

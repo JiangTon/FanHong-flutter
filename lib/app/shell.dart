@@ -196,7 +196,7 @@ class _SidebarState extends State<_Sidebar> {
                         ),
                         const SizedBox(width: 9),
                         Text(
-                          '番茄故事',
+                          '番红',
                           style: serifStyle(size: 15, color: c.textPrimary, weight: FontWeight.w600, letterSpacing: 0.3),
                         ),
                       ],

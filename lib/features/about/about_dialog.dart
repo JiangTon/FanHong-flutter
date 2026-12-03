@@ -12,7 +12,7 @@ import '../../ui/theme/tokens.dart';
 import '../../ui/widgets/common.dart';
 
 /// 本项目地址：关于弹窗里的「项目主页」都指向这里
-const String projectUrl = 'https://github.com/JiangTon/Fanqie-story-flutter';
+const String projectUrl = 'https://github.com/JiangTon/FanHong-flutter';
 
 /// 构建时间取 `data/app.so` 的修改时间——Dart 代码编译进这个文件，
 /// 它比 exe 的时间戳可靠（exe 只在 runner 改动时才会重新链接）。
@@ -109,7 +109,7 @@ Future<void> showAboutDialogBox(BuildContext context) async {
                 _LinkRow(
                   icon: Icons.code,
                   title: '本项目源码',
-                  subtitle: 'github.com/JiangTon/Fanqie-story-flutter',
+                  subtitle: 'github.com/JiangTon/FanHong-flutter',
                   url: projectUrl,
                   accent: true,
                 ),

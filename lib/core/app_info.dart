@@ -4,7 +4,7 @@
 /// 这里决定界面显示，改版本时两处一起改。
 library;
 
-const String appName = '番茄故事';
+const String appName = '番红';
 
 /// 对外版本号
 const String appVersion = '1.5.0';

@@ -2,11 +2,11 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:fanqie_story/app/app.dart';
-import 'package:fanqie_story/core/storage/paths.dart';
-import 'package:fanqie_story/data/repositories/bookshelf_repository.dart';
-import 'package:fanqie_story/data/repositories/offline_repository.dart';
-import 'package:fanqie_story/data/repositories/settings_repository.dart';
+import 'package:fanhong/app/app.dart';
+import 'package:fanhong/core/storage/paths.dart';
+import 'package:fanhong/data/repositories/bookshelf_repository.dart';
+import 'package:fanhong/data/repositories/offline_repository.dart';
+import 'package:fanhong/data/repositories/settings_repository.dart';
 
 /// 骨架屏有无限循环动画，pumpAndSettle 永远等不到静止；这里按需轮询目标出现
 Future<void> waitFor(WidgetTester tester, Finder finder, {int timeoutMs = 4000}) async {
@@ -40,7 +40,7 @@ void main() {
   testWidgets('主界面：侧栏、发现页与四个页签都能渲染', (tester) async {
     await boot(tester);
 
-    expect(find.text('番茄故事'), findsOneWidget);
+    expect(find.text('番红'), findsOneWidget);
     expect(find.text('发现'), findsWidgets);
     expect(find.text('榜单'), findsOneWidget);
     expect(find.text('书架'), findsOneWidget);

@@ -1,12 +1,12 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:fanqie_story/core/storage/paths.dart';
-import 'package:fanqie_story/data/models/book.dart';
-import 'package:fanqie_story/data/models/library.dart';
-import 'package:fanqie_story/data/repositories/chapter_repository.dart';
-import 'package:fanqie_story/data/repositories/local_library.dart';
-import 'package:fanqie_story/features/reader/paged_view.dart';
+import 'package:fanhong/core/storage/paths.dart';
+import 'package:fanhong/data/models/book.dart';
+import 'package:fanhong/data/models/library.dart';
+import 'package:fanhong/data/repositories/chapter_repository.dart';
+import 'package:fanhong/data/repositories/local_library.dart';
+import 'package:fanhong/features/reader/paged_view.dart';
 import 'package:flutter/material.dart';
 
 void main() {

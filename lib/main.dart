@@ -30,7 +30,7 @@ Future<void> main() async {
       size: const Size(1200, 800),
       minimumSize: const Size(900, 620),
       center: true,
-      title: '番茄故事',
+      title: '番红',
       backgroundColor: const Color(0xFFFAF9F5),
       titleBarStyle: TitleBarStyle.hidden,
       windowButtonVisibility: Platform.isMacOS,

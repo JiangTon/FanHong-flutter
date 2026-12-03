@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:fanqie_story/data/services/cenc.dart';
+import 'package:fanhong/data/services/cenc.dart';
 import 'package:pointycastle/export.dart';
 
 /// 造一个最小的 CENC 音频文件：ftyp + moov(enca/tenc/senc/stsz/stco/stsc) + mdat。

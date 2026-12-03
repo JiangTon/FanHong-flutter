@@ -391,9 +391,18 @@ class AppApi {
     }
   }
 
-  Future<HttpResult> _signedGet(String url, {int timeoutSec = 30}) async {
+  Future<HttpResult> _signedGet(
+    String url, {
+    int timeoutSec = 30,
+    String? signAid,
+    String? signLicense,
+  }) async {
     final req = HttpReq.get(url)
-      ..withHeaders({...signRequest(url), 'User-Agent': appUA, 'Accept': '*/*'})
+      ..withHeaders({
+        ...signRequest(url, appAid: signAid, appLicense: signLicense),
+        'User-Agent': appUA,
+        'Accept': '*/*',
+      })
       ..timeout = Duration(seconds: timeoutSec)
       ..keepEncoding = false;
     return req.send();
@@ -585,10 +594,12 @@ class AppApi {
     String path, {
     Map<String, String> extra = const {},
     String base = appBase,
+    String? signAid,
+    String? signLicense,
   }) async {
     final ready = await _ready();
     final url = '$base$path?${_buildQuery(ready.device, extra.entries.toList())}';
-    return _signedGet(url);
+    return _signedGet(url, signAid: signAid, signLicense: signLicense);
   }
 
   /// 走 App 网关的签名 POST：听书这类接口只认 POST + JSON 体，
@@ -603,6 +614,8 @@ class AppApi {
     Map<String, String> extra = const {},
     String base = appBase,
     bool anonymous = false,
+    String? signAid,
+    String? signLicense,
   }) async {
     final ready = await _ready();
     final query = anonymous
@@ -612,7 +625,7 @@ class AppApi {
     final bytes = utf8.encode(jsonEncode(body));
     return HttpReq.get(url)
         .withHeaders({
-          ...signRequest(url, body: bytes),
+          ...signRequest(url, body: bytes, appAid: signAid, appLicense: signLicense),
           'User-Agent': appUA,
           'Accept': '*/*',
           'Content-Type': 'application/json; charset=utf-8',

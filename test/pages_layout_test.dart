@@ -3,16 +3,16 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
-import 'package:fanqie_story/core/storage/paths.dart';
-import 'package:fanqie_story/data/repositories/bookshelf_repository.dart';
-import 'package:fanqie_story/data/repositories/offline_repository.dart';
-import 'package:fanqie_story/data/repositories/settings_repository.dart';
-import 'package:fanqie_story/features/discover/discover_page.dart';
-import 'package:fanqie_story/features/drama/drama_page.dart';
-import 'package:fanqie_story/features/search/search_page.dart';
-import 'package:fanqie_story/ui/theme/app_theme.dart';
-import 'package:fanqie_story/ui/theme/tokens.dart';
-import 'package:fanqie_story/ui/widgets/common.dart';
+import 'package:fanhong/core/storage/paths.dart';
+import 'package:fanhong/data/repositories/bookshelf_repository.dart';
+import 'package:fanhong/data/repositories/offline_repository.dart';
+import 'package:fanhong/data/repositories/settings_repository.dart';
+import 'package:fanhong/features/discover/discover_page.dart';
+import 'package:fanhong/features/drama/drama_page.dart';
+import 'package:fanhong/features/search/search_page.dart';
+import 'package:fanhong/ui/theme/app_theme.dart';
+import 'package:fanhong/ui/theme/tokens.dart';
+import 'package:fanhong/ui/widgets/common.dart';
 
 Widget wrap(Widget child) {
   return MultiProvider(

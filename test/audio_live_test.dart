@@ -1,9 +1,9 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:fanqie_story/core/storage/paths.dart';
-import 'package:fanqie_story/data/sources/fanqie/audio_api.dart';
-import 'package:fanqie_story/data/services/audio_cache.dart';
+import 'package:fanhong/core/storage/paths.dart';
+import 'package:fanhong/data/sources/fanqie/audio_api.dart';
+import 'package:fanhong/data/services/audio_cache.dart';
 
 /// 真实接口检查（会联网、会下载一章音频，约 7 MB），默认跳过：
 /// `FANQIE_LIVE=1 flutter test test/audio_live_test.dart`

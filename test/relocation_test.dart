@@ -1,9 +1,9 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:fanqie_story/core/storage/data_location.dart';
-import 'package:fanqie_story/core/storage/paths.dart';
-import 'package:fanqie_story/core/storage/relocation.dart';
+import 'package:fanhong/core/storage/data_location.dart';
+import 'package:fanhong/core/storage/paths.dart';
+import 'package:fanhong/core/storage/relocation.dart';
 
 void main() {
   late Directory source;

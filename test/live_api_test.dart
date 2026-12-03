@@ -12,11 +12,11 @@ library;
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:fanqie_story/core/storage/paths.dart';
-import 'package:fanqie_story/data/models/book.dart';
-import 'package:fanqie_story/data/repositories/chapter_repository.dart';
-import 'package:fanqie_story/data/sources/fanqie/app_api.dart';
-import 'package:fanqie_story/data/sources/fanqie/web_api.dart';
+import 'package:fanhong/core/storage/paths.dart';
+import 'package:fanhong/data/models/book.dart';
+import 'package:fanhong/data/repositories/chapter_repository.dart';
+import 'package:fanhong/data/sources/fanqie/app_api.dart';
+import 'package:fanhong/data/sources/fanqie/web_api.dart';
 
 void main() {
   final live = Platform.environment['FANQIE_LIVE'] == '1';

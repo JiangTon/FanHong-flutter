@@ -1,8 +1,8 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:fanqie_story/data/models/audio.dart';
-import 'package:fanqie_story/data/sources/fanqie/crypto/spade.dart';
+import 'package:fanhong/data/models/audio.dart';
+import 'package:fanhong/data/sources/fanqie/crypto/spade.dart';
 
 void main() {
   group('spade 密钥解码', () {

@@ -55,8 +55,11 @@ class AppPaths {
   static Future<AppPaths> init() async {
     if (_instance != null) return _instance!;
     // path_provider 返回的已经是按应用隔离的目录（Windows 上是
-    // %APPDATA%\<org>\<app>），不再多套一层，避免出现 fanqie_story\fanqie_story
+    // %APPDATA%\<org>\<app>），不再多套一层，避免出现 fanhong\fanhong
     final support = await getApplicationSupportDirectory();
+    // 1.5.0 之前应用叫 fanqie_story，数据在隔壁目录；改名后先搬过来，
+    // 否则用户的书架、离线包和登录状态会像「消失」了一样
+    await _migrateLegacyData(support);
     await support.create(recursive: true);
     _defaultRoot = support;
 
@@ -81,9 +84,38 @@ class AppPaths {
     return paths;
   }
 
-  /// 能创建、能写文件，才算可用
-  static Future<bool> _usable(Directory dir) async {
+  /// 旧版本（叫 fanqie_story 时）的数据目录：%APPDATA%\com.fanqie\fanqie_story。
+  /// 新目录还是空的、旧目录存在，就把内容复制过去；只复制不删除，出问题还能回退。
+  static Future<void> _migrateLegacyData(Directory support) async {
     try {
+      final sep = Platform.pathSeparator;
+      final legacy = Directory('${support.parent.path}${sep}fanqie_story');
+      if (!legacy.existsSync() || !legacy.listSync().isNotEmpty) return;
+      if (support.existsSync() && support.listSync().isNotEmpty) return;
+      await support.create(recursive: true);
+      await _copyDir(legacy, support);
+    } catch (_) {
+      // 迁移失败不影响启动：新目录照常建，用户可以在设置里手动指回旧目录
+    }
+  }
+
+  static Future<void> _copyDir(Directory from, Directory to) async {
+    final sep = Platform.pathSeparator;
+    await to.create(recursive: true);
+    for (final entity in from.listSync(followLinks: false)) {
+      final name = entity.path.split(sep).last;
+      final target = '${to.path}$sep$name';
+      if (entity is Directory) {
+        await _copyDir(entity, Directory(target));
+      } else if (entity is File) {
+        final file = File(target);
+        if (!file.existsSync()) await entity.copy(target);
+      }
+    }
+  }
+
+  /// 能创建、能写文件，才算可用
+  static Future<bool> _usable(Directory dir) async {    try {
       await dir.create(recursive: true);
       final probe = File('${dir.path}${Platform.pathSeparator}.fanqie_write_test');
       await probe.writeAsString('ok', flush: true);

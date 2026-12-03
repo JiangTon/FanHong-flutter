@@ -1,12 +1,12 @@
-# 番茄故事 · Fanqie Story
+# 番红 · FanHong
 
-> 把 `fanqie-desktop` 的界面与阅读体验，和 `Fanqie-novel-Downloader` 的下载与导出能力合成一个客户端，用 **Flutter** 重写。
+> 一个番茄小说 + 短剧的桌面客户端：把 `fanqie-desktop` 的界面与阅读体验、`Fanqie-novel-Downloader` 的下载导出能力合成到一起，用 **Flutter** 重写。
 >
 > 非官方客户端，仅供个人学习与技术研究。使用前请阅读 [免责声明](#免责声明)。
 
 Windows · macOS · Linux（同一套 Dart 代码，Android / iOS 可后续开启）
 
-仓库地址：<https://github.com/JiangTon/Fanqie-story-flutter>
+仓库地址：<https://github.com/JiangTon/FanHong-flutter>
 
 ---
 
@@ -120,8 +120,8 @@ Windows · macOS · Linux（同一套 Dart 代码，Android / iOS 可后续开�
 环境：Flutter 3.35+（本项目在 3.50 / Dart 3.14 上验证）、对应平台的桌面工具链。
 
 ```bash
-git clone https://github.com/JiangTon/Fanqie-story-flutter.git
-cd Fanqie-story-flutter
+git clone https://github.com/JiangTon/FanHong-flutter.git
+cd FanHong-flutter
 flutter pub get
 flutter run -d windows      # 或 -d macos / -d linux
 ```
@@ -142,8 +142,8 @@ dart run tool/gen_icon.dart 你的logo.png
 
 产物：
 
-- Windows：`build/windows/x64/runner/Release/fanqie_story.exe`
-- macOS：`build/macos/Build/Products/Release/fanqie_story.app`
+- Windows：`build/windows/x64/runner/Release/fanhong.exe`
+- macOS：`build/macos/Build/Products/Release/fanhong.app`
 - Linux：`build/linux/x64/release/bundle/`
 
 ### 开发文档
@@ -256,9 +256,9 @@ lib/
 - 真实位置记在默认目录下的 `location.json` 里，删掉它就等于回到默认目录
 - 自定义目录失效时（U 盘拔了、目录被删）启动会自动回落到默认目录，不会卡在打不开
 
-默认位置：Windows 上通常是 `%APPDATA%\com.fanqie\fanqie_story\`，
-macOS 上是 `~/Library/Application Support/com.fanqie.fanqie_story/`，
-Linux 上是 `~/.local/share/com.fanqie.fanqie_story/`。
+默认位置：Windows 上通常是 `%APPDATA%\com.fanqie\fanhong\`，
+macOS 上是 `~/Library/Application Support/com.fanqie.fanhong/`，
+Linux 上是 `~/.local/share/com.fanqie.fanhong/`。
 
 ```
 data/        bookshelf.json、bookmarks.json、settings.json、appearance.json、
@@ -270,6 +270,17 @@ imports/     导入的本地书
 ```
 
 离线正文与正文缓存分开存放，缓存清理不会删掉下载过的书。
+
+---
+
+## 改名说明
+
+1.5.0 起项目由「番茄故事 / Fanqie-story-flutter」更名为「番红 / FanHong-flutter」：
+
+- 应用显示名：**番红**；可执行文件：`fanhong.exe`
+- 数据目录：`%APPDATA%\com.fanqie\fanhong`。旧目录 `%APPDATA%\com.fanqie\fanqie_story`
+  会在首次启动时自动复制过来（书架、离线包、登录状态都不会丢）
+- GitHub 仓库：<https://github.com/JiangTon/FanHong-flutter>（旧链接会自动跳转）
 
 ---
 
