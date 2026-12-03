@@ -40,6 +40,7 @@ flutter test                 # 28 项，纯离线，不联网
 FANQIE_LIVE=1 flutter test test/live_api_test.dart        # 搜索 → 目录 → 正文 → 解析
 FANQIE_LIVE=1 flutter test test/discover_live_test.dart   # 榜单 / 二级分类 / 热词 / 搜索
 FANQIE_LIVE=1 flutter test test/drama_live_test.dart      # 短剧搜索 → 详情 → 剧集 → 单集视频
+FANQIE_LIVE=1 flutter test test/audio_live_test.dart      # 听书：音色 → 音频 → 时间轴 → 解密落盘
 ```
 
 ### 坑 1：本地代理会让 `flutter test` 挂掉
@@ -153,6 +154,7 @@ del "%APPDATA%\com.fanqie\fanqie_story\location.json"
 7. **数据目录可迁移**：`location.json` 记录落点，复制 → 校验 → 切换，失败不动原配置。
 8. **交互修补**：二级分类由横滚改成换行铺满（原本右侧被裁）。
 9. **下载提速**：原来「5 章一批 + 串行 + 每批硬等 6 秒」，1544 章要半小时；改成「30 章一批 + 800ms 间隔 + 失败退避」，104 章 9.5 秒、0 失败。依据见 API-NOTES 3.1。
+10. **听书**：按 fanqie-desktop 的听书条做（音色 / 跟读 / 续章 / 倍速），但数据层两处必须改——playinfo 现在是 POST 且不能带设备参数，音源是 CENC 加密的 Opus-in-MP4，于是顺带写了一个 MP4 盒子解析 + AES-CTR 解密器。见 API-NOTES 8。
 
 ## 6. 已修问题清单（按调试顺序）
 
@@ -177,6 +179,8 @@ del "%APPDATA%\com.fanqie\fanqie_story\location.json"
 | 15 | `git push` 报 `CRYPT_E_NO_REVOCATION_CHECK` | 网络环境无法校验证书吊销列表 | 改用 SSH（`git@github.com:...`），本机 key 已绑定 |
 | 16 | 整本下载极慢（1544 章约半小时） | 5 章一批、串行、每批硬等 6 秒；且下载占着串行通道会把阅读卡住 | 30 章一批 + 800ms 自适应间隔 + 下载不再走阅读的串行通道（见 4.3） |
 | 17 | 完本榜 + 分类只剩 3~5 本 | 网页分类排行不支持完结筛选（`creation_status`/`is_finish` 全被忽略），一页 30 本里只有零星完结，过滤后就没剩几本 | 完本榜分类改为多页聚合（最多 5 页）凑够 12 本；分类页另做客户端筛选 |
+| 18 | 听书接口返回 200 + 空响应 | 原实现用 GET 调 `/reader/audio/playinfo/`，且请求带 `iid`/`device_id`；现在的服务端两种都要空响应 | 改成 POST + JSON 体，且只留 `aid`/`app_name`/`device_platform` 三个参数（`AppApi.rawAppPost(anonymous: true)`） |
+| 19 | 拿到音源却播不出 | 音源是 CENC 加密的 Opus-in-MP4（`enca` + `senc`），系统播放器不认识 | 解 spade 密钥 → 按样本表做 AES-CTR 就地把样本解回明文，加密盒子改名 `free`（`data/services/cenc.dart`） |
 
 ---
 
@@ -207,6 +211,8 @@ del "%APPDATA%\com.fanqie\fanqie_story\location.json"
 调试期临时打印：`stderr.writeln(...)` 在 Windows 上会进 stderr，比 `print` 好定位（Debug 构建的 `flutter run` 也能看到）。用完记得删，别提交。
 
 ---
+
+| 听书一直转圈 | 音源没下来或没解开 | 看 `cache/audio/` 有没有文件；有文件但播不动，多半是系统缺 Opus 解码器 |
 
 ## 9. Git
 

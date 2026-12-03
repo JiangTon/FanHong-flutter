@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../../core/platform.dart';
 import '../../core/storage/paths.dart';
 import '../../core/storage/relocation.dart';
+import '../../data/services/audio_cache.dart';
 import '../../ui/theme/app_theme.dart';
 import '../../ui/theme/tokens.dart';
 import '../../ui/widgets/common.dart';
@@ -20,6 +21,25 @@ class StorageSection extends StatefulWidget {
 
 class _StorageSectionState extends State<StorageSection> {
   bool _busy = false;
+  /// 听书音频缓存占用（每章解密后约 7 MB，会一直累积）
+  int _audioBytes = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAudioSize();
+  }
+
+  Future<void> _loadAudioSize() async {
+    final size = await AudioClipCache.instance.size();
+    if (mounted) setState(() => _audioBytes = size);
+  }
+
+  Future<void> _clearAudio() async {
+    await AudioClipCache.instance.clear();
+    await _loadAudioSize();
+    if (mounted) showToast(context, '已清理听书缓存');
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -84,6 +104,24 @@ class _StorageSectionState extends State<StorageSection> {
                 kind: AppButtonKind.ghost,
                 onPressed: _resetToDefault,
               ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                '听书缓存：${formatBytes(_audioBytes)}'
+                '（每章解密后约 7 MB，重听同一章不会重复下载）',
+                style: TextStyle(fontSize: 11, color: c.textSecondary, height: 1.6),
+              ),
+            ),
+            AppButton(
+              label: '清理',
+              dense: true,
+              kind: AppButtonKind.ghost,
+              onPressed: _audioBytes == 0 ? null : _clearAudio,
+            ),
           ],
         ),
       ],

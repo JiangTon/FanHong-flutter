@@ -48,9 +48,14 @@ class SettingsRepository extends ChangeNotifier {
   /// 导出时是否同时保存分段目录（EPUB 用）
   bool splitChapters = true;
 
+  /// 听书：上次用的音色与倍速。空串表示还没选过，按「优先 AI 朗读」挑
+  String audioToneKey = '';
+  double audioRate = 1;
+
   String get _appearanceFile => AppPaths.instance.dataFile('appearance.json');
   String get _readerFile => AppPaths.instance.dataFile('settings.json');
   String get _webdavFile => AppPaths.instance.dataFile('webdav.json');
+  String get _audioFile => AppPaths.instance.dataFile('audio.json');
 
   Future<void> load() async {
     final mode = await JsonStore.read(_appearanceFile, fallback: 'system');
@@ -62,7 +67,23 @@ class SettingsRepository extends ChangeNotifier {
     reader = ReaderSettings.fromJson(rawReader is Map ? Map<String, dynamic>.from(rawReader) : null);
     final rawDav = await JsonStore.read(_webdavFile, fallback: const {});
     webdav = WebDavConfig.fromJson(rawDav is Map ? Map<String, dynamic>.from(rawDav) : null);
+    final rawAudio = await JsonStore.read(_audioFile, fallback: const {});
+    if (rawAudio is Map) {
+      audioToneKey = '${rawAudio['tone_key'] ?? ''}';
+      final rate = rawAudio['rate'];
+      audioRate = rate is num ? rate.toDouble() : 1;
+    }
     notifyListeners();
+  }
+
+  Future<void> setAudioToneKey(String key) async {
+    audioToneKey = key;
+    await JsonStore.write(_audioFile, {'tone_key': key, 'rate': audioRate});
+  }
+
+  Future<void> setAudioRate(double rate) async {
+    audioRate = rate;
+    await JsonStore.write(_audioFile, {'tone_key': audioToneKey, 'rate': rate});
   }
 
   bool isDark(BuildContext context) {

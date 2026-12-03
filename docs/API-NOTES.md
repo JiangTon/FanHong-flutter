@@ -224,7 +224,64 @@ JSON 字段：
 
 ---
 
-## 8. 网页兜底经验
+## 8. 听书
+
+三条接口，都只要匿名设备签名，不需要登录：
+
+| 接口 | 方法 | 关键参数 |
+| --- | --- | --- |
+| `/bookapi/audio/toneinfo/` | GET | `book_id` |
+| `/reader/audio/playinfo/` | **POST** | body：`item_ids`（章节 item id，多个用逗号）、`tone_id` |
+| `/reader/audio/timepoint/` | GET | `book_id`、`item_id`、`tone_id`、`req_type` |
+
+### 8.1 `playinfo` 的两个坑（都踩过）
+
+1. **只认 POST + JSON 体**。用 GET 打返回 `HTTP 200` 且响应体**完全为空**——照 `fanqie-assistant` 的判断逻辑，这看起来像「设备被作废」，会误导人反复换设备。实测：`fanqie-desktop` 里那套 GET 实现今天已经不工作。
+2. **请求里不能带 `iid` / `device_id`**。带上去同样是 200 + 空响应；只留 `aid=1967&app_name=novelapp&device_platform=android` 才有数据。body 里 `item_ids` 是**字符串**（多个用逗号连接），传数组会得到 `{"code":101003,"message":"PARAM_INVALID"}`。
+
+```
+POST /reading/reader/audio/playinfo/?aid=1967&app_name=novelapp&device_platform=android
+{"item_ids":"7664223667911410201","tone_id":97}
+→ data[0]: main_url / backup_url / is_encrypt / encryption_key / vid / quality
+```
+
+`tone_id` 传 `0` 走真人主播（音源是有声书的音频），传 AI 音色的 id 走合成朗读。
+
+### 8.2 `timepoint`：两种时间轴
+
+- `req_type=1` → `data.time_points[]`，每项 `{start_time, end_time, start_para}`，
+  `start_para` 就是段评用的段落 idx，`10000` 表示标题。一章 500 秒大约 100 段。
+- `req_type=3` → `para_match_data.text_para_match_data[abook_id][]`，
+  每项 `{item_id, para, start_time}`：小说段落 → 有声书音频的映射。
+  有声书的章节切法和小说不一致，所以取「出现次数最多的那个 item_id」，
+  再把同属它的段落按 `start_time` 排序，相邻两段拼出区间。
+
+`req_type=1` 的响应里还带 `vid`（音源 id）和 `content_md5`，可用于判断章节是否更新。
+
+### 8.3 音源是 CENC 加密的 Opus-in-MP4
+
+`is_encrypt: true` 时 `main_url` 指向一个 MP4：
+
+- `ftyp` 之后是 `moov`，样本描述是 `enca`（内层 `sinf/frma` = `Opus`）
+- `stbl` 里有 `senc`（每样本 IV）、`saiz` / `saio`、`tenc`（`isProtected=1`、`ivSize=8`、`scheme=cenc`）
+- 样本数据 AES-CTR 加密，密钥在 `encryption_key`
+
+`encryption_key` 是 base64 的 spade 串，解出来是 32 个十六进制字符（16 字节 AES-128 密钥）：
+
+```
+kLwe9VKyL89kiBnyYLso91e8LcZ8iy3wYYowxk+4M+hIkAChoQ==  →  5351ff31fca204f5cc969c3c94ffc7ab
+```
+
+解密方式（`data/services/cenc.dart`）：按 `stsc` / `stco` / `stsz` 算出每个样本的偏移与长度，
+用 `senc` 里对应的 IV（8 字节，补 8 个 0 凑满 16 字节计数器）做 AES-CTR，
+**就地**覆盖样本数据；再把 `enca` 的 fourcc 改成 `frma` 里的真实编码、把 `sinf` / `senc` / `saiz` / `saio`
+的类型改成 `free`。体积与偏移完全不变，所以不用重写任何样本表。
+
+验证手段（没有播放器也能确认解对了）：解密后逐个样本读首字节，Opus 的 TOC 字节集中在少数取值上；
+实测一章 25552 个样本的首字节**全是 `0xD8`**，而密文状态下是均匀分布的。解密后的文件用
+Windows Media Foundation 实测可播（时长 8:31、位置正常推进）。
+
+## 9. 网页兜底经验
 
 - 书页 `https://fanqienovel.com/page/<id>` 里有 `window.__INITIAL_STATE__`，能取到 `page.chapterListWithVolume`、`page.creationStatus`、`page.itemIds`
 - 书页对**短剧 id 返回 404**（短剧没有网页详情页），但 `/api/reader/directory/detail` 对短剧 id 正常工作
@@ -232,7 +289,7 @@ JSON 字段：
 
 ---
 
-## 9. 复核方式
+## 10. 复核方式
 
 接口失效时，最快的验证路径：
 

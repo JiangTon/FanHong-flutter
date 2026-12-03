@@ -62,6 +62,21 @@ Windows · macOS · Linux（同一套 Dart 代码，Android / iOS 可后续开�
 - **备份与恢复**：书架、阅读进度、书签、阅读设置、外观打包成 zip；可导出到本地，也可通过 WebDAV 上传 / 拉取
 - **导出记录**：下载页列出所有导出文件，一键定位或删除
 
+### 听书
+
+阅读页顶栏的耳机按钮打开听书条，与 `fanqie-desktop` 的听书条对齐：
+
+- **音色**：真人主播在前、AI 朗读在后（AI 朗读支持多角色），默认挑 AI 朗读（主播通常比连载慢，新章往往还没录）
+- **跟读**：按接口下发的句子时间轴高亮当前段落并滚动过去，翻页模式跳到对应页；刚手动翻过就不抢滚动
+- **续章**：读完自动接下一章，正文跟着换章；也可以手动上/下一章
+- **倍速**：0.75x ~ 2x，与音色一起记在设置里
+- **缓存**：音频下载后解密存到 `cache/audio/`，重听同一章不再下载；设置里能看到占用并清理
+
+两处与原实现不同，都是实测后必须改的：
+
+1. **`playinfo` 只认 POST**，且请求里不能带 `iid` / `device_id`。原实现用 GET，现在会返回 200 + 空响应（看着像设备被作废）。见 `docs/API-NOTES.md` 8.1。
+2. **音源是 CENC 加密的 Opus-in-MP4**。原实现在 `is_encrypt` 时直接报「暂不支持」，而现在几乎所有书都是加密的。这里自己解：`encryption_key` 走 spade 解码拿到 AES-128 密钥，再按 `senc` 里的每样本 IV 做 AES-CTR 解密，最后把 `enca` / `senc` / `saiz` / `saio` 这几个盒子就地改名成 `free`（体积与偏移都不变）。见 `data/services/cenc.dart`。
+
 ### 短剧
 
 侧栏「短剧」入口，与小说共用同一套网关：
@@ -190,6 +205,8 @@ lib/
 │   │   ├── web_api.dart          网页接口：详情、目录、分类排行、书城榜单、搜索兜底
 │   │   ├── account_api.dart      扫码登录、云书架、阅读历史、进度同步
 │   │   ├── drama_api.dart        短剧：搜索、详情、剧集、单集视频模型
+│   │   ├── audio_api.dart        听书：音色、章节音频、句子时间轴
+│   │   ├── crypto/spade.dart     听书密钥的 spade 解码
 │   │   └── font_decode.dart      网页字体反爬解码表
 │   ├── repositories/
 │   │   ├── discover_repository.dart  榜单 × 二级分类的数据源编排
@@ -208,6 +225,7 @@ lib/
 │   ├── discover/ search/ bookshelf/ detail/
 │   ├── reader/                   阅读页、分页视图、目录抽屉、Aa 面板
 │   ├── drama/                    短剧列表、详情与选集
+│   ├── reader/audio_bar.dart     听书条（播放、音色、倍速、续章）
 │   ├── moyu/                     摸鱼浮层
 │   ├── downloads/                下载与导出中心
 │   ├── settings/ login/ about/
@@ -249,7 +267,7 @@ imports/     导入的本地书
 
 ## 已知差异与后续
 
-- **听书**：番茄的音频接口（音色、时间轴、真人主播对齐）尚未移植；`Fanqie-novel-Downloader` 的 TTS 也未接入
+- **听书**：已实现（真人主播 + AI 朗读、按时间轴跟读、自动续章）。个别 Windows 版本缺少 Opus 解码器时会提示换音色
 - **段评**：读接口（段落评论数、评论列表、回复）已在 `app_api.dart` 中实现，界面尚未接入，阅读页暂不显示气泡
 - **搜索 tab**：fanqie-assistant 使用的 `/bookapi/search/tab/v`（综合 / 听书 / 漫画 + 筛选器）在 anonymous 设备下返回空响应，暂未接入；当前用 `/bookapi/search/page/v` 分页搜索
 - **短剧播放**：剧集浏览、详情、选集与每集视频信息已可用；直接播放需要官方客户端播放器 SDK 换取流地址，接口层不提供，故未接入内嵌播放器

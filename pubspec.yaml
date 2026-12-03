@@ -23,6 +23,8 @@ dependencies:
   file_selector: ^1.0.3
   url_launcher: ^6.3.1
   window_manager: ^0.4.3
+  # 听书：番茄服务端合成的音频，桌面三端都支持
+  audioplayers: ^6.1.0
 
   # 导出 / 导入 EPUB
   archive: ^3.6.1

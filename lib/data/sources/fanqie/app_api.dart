@@ -591,6 +591,36 @@ class AppApi {
     return _signedGet(url);
   }
 
+  /// 走 App 网关的签名 POST：听书这类接口只认 POST + JSON 体，
+  /// 用 GET 打会返回 200 加空响应，很容易误判成「设备失效」。
+  ///
+  /// [anonymous] 为 true 时**不带设备参数**。听书的 playinfo 就是这样：
+  /// 一旦请求里出现 `iid` / `device_id`，服务端会返回 200 加空响应体，
+  /// 只留 `aid` / `app_name` / `device_platform` 才给数据（已实测）。
+  Future<HttpResult> rawAppPost(
+    String path,
+    Object body, {
+    Map<String, String> extra = const {},
+    String base = appBase,
+    bool anonymous = false,
+  }) async {
+    final ready = await _ready();
+    final query = anonymous
+        ? extra.entries.map((e) => '${Uri.encodeQueryComponent(e.key)}=${Uri.encodeQueryComponent(e.value)}').join('&')
+        : _buildQuery(ready.device, extra.entries.toList());
+    final url = '$base$path?$query';
+    final bytes = utf8.encode(jsonEncode(body));
+    return HttpReq.get(url)
+        .withHeaders({
+          ...signRequest(url, body: bytes),
+          'User-Agent': appUA,
+          'Accept': '*/*',
+          'Content-Type': 'application/json; charset=utf-8',
+        })
+        .post(bytes)
+        .send();
+  }
+
   /// 走同源挂载口的原始请求
   Future<HttpResult> rawWebGet(String path, {Map<String, String> extra = const {}}) async {
     final ready = await _ready();

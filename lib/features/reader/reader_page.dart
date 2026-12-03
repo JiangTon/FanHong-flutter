@@ -4,6 +4,7 @@ library;
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -18,6 +19,7 @@ import '../../data/repositories/chapter_repository.dart';
 import '../../data/repositories/local_library.dart';
 import '../../data/repositories/settings_repository.dart';
 import '../../ui/widgets/common.dart';
+import 'audio_bar.dart';
 import 'paged_view.dart';
 import 'settings_panel.dart';
 import 'toc_drawer.dart';
@@ -73,6 +75,19 @@ class _ReaderPageState extends State<ReaderPage> {
 
   List<Bookmark> _bookmarks = const [];
 
+  // ------------------------------------------------------------------ 听书
+  /// 听书条是否打开
+  bool _listenOpen = false;
+  /// 打开时从哪一段开始（段评同款 idx，10000 = 标题）
+  int _listenPara = 0;
+  /// 正在读的段落在正文里的下标，null 表示没在跟读
+  final ValueNotifier<int?> _listenIndex = ValueNotifier<int?>(null);
+  /// 每个章节块的段落 GlobalKey，跟读时用来精确滚动
+  final Map<String, List<GlobalKey>> _paraKeys = {};
+  /// 读者最后一次手动滚动的时间：刚滚过就先别抢滚动位置
+  DateTime _lastUserScroll = DateTime.fromMillisecondsSinceEpoch(0);
+  bool _autoScrolling = false;
+
   SettingsRepository get _settings => context.read<SettingsRepository>();
   BookshelfRepository get _shelf => context.read<BookshelfRepository>();
 
@@ -95,6 +110,7 @@ class _ReaderPageState extends State<ReaderPage> {
   void dispose() {
     _saveTimer?.cancel();
     _ratioNotifier.dispose();
+    _listenIndex.dispose();
     _scroll.dispose();
     _page.dispose();
     DesktopWindow.setFullScreen(false);
@@ -144,6 +160,7 @@ class _ReaderPageState extends State<ReaderPage> {
       _ratio = 0;
       _ratioNotifier.value = 0;
       _restored = false;
+      _listenIndex.value = null;
       _segmentKeysReset(chapter);
       _pages = const [];
       _pageIndex = 0;
@@ -222,6 +239,7 @@ class _ReaderPageState extends State<ReaderPage> {
 
   void _onScroll() {
     if (!_scroll.hasClients) return;
+    if (!_autoScrolling) _lastUserScroll = DateTime.now();
     if (_scroll.position.extentAfter < 1200) _appendNext();
     final now = DateTime.now();
     if (now.difference(_lastTrack).inMilliseconds < 120) return;
@@ -437,6 +455,78 @@ class _ReaderPageState extends State<ReaderPage> {
     return KeyEventResult.ignored;
   }
 
+  // ------------------------------------------------------------------ 听书
+
+  /// 从当前阅读位置开始听：把「第几段」换算成段评同款的段落 idx
+  void _startListen() {
+    if (_chapters.isEmpty) return;
+    final ch = _chapters[_current];
+    final seg = _segments.firstWhere((s) => s.chapter.id == ch.id, orElse: () => _Segment(ch));
+    final total = splitParagraphs(seg.content).length;
+    var index = total == 0 ? 0 : (_ratio * total).floor().clamp(0, total - 1);
+    var para = 0;
+    // 这一行可能没有 idx（不在时间轴上），取它后面第一个有 idx 的段
+    for (var i = index; i < seg.paraIdx.length; i++) {
+      if (seg.paraIdx[i] >= 0) {
+        para = seg.paraIdx[i];
+        break;
+      }
+    }
+    setState(() {
+      _listenOpen = true;
+      _listenPara = para;
+    });
+  }
+
+  void _stopListen() {
+    setState(() => _listenOpen = false);
+    _listenIndex.value = null;
+  }
+
+  /// 听书跑到别的章节时，正文跟过去
+  void _followChapter(String chapterId) {
+    final index = _chapters.indexWhere((c) => c.id == chapterId);
+    if (index >= 0 && index != _current) _openChapter(index);
+  }
+
+  /// 读到某一段：高亮并滚动（翻页模式按比例跳页）
+  void _followPoint(String chapterId, int para) {
+    if (!_listenOpen) return;
+    final chapter = _chapters.isEmpty ? null : _chapters[_current];
+    if (chapter == null || chapter.id != chapterId) return;
+    final seg = _segments.firstWhere((s) => s.chapter.id == chapterId, orElse: () => _Segment(chapter));
+    if (!seg.ready) return;
+
+    final index = seg.paraIdx.indexOf(para);
+    if (index < 0) return;
+    _listenIndex.value = index;
+
+    // 刚手动滚过就先不抢：读者自己在看别处
+    if (DateTime.now().difference(_lastUserScroll) < const Duration(seconds: 4)) return;
+
+    if (_paged) {
+      final total = splitParagraphs(seg.content).length;
+      if (total <= 0 || _pages.isEmpty) return;
+      final target = (index / total * _pages.length).floor().clamp(0, _pages.length - 1);
+      if (target != _pageIndex && _page.hasClients) {
+        _page.animateToPage(target, duration: const Duration(milliseconds: 220), curve: Curves.easeOut);
+      }
+      return;
+    }
+
+    final keys = _paraKeys[chapterId];
+    if (keys == null || index >= keys.length) return;
+    final ctx = keys[index].currentContext;
+    if (ctx == null) return;
+    _autoScrolling = true;
+    Scrollable.ensureVisible(
+      ctx,
+      duration: const Duration(milliseconds: 280),
+      curve: Curves.easeOut,
+      alignment: 0.3,
+    ).whenComplete(() => _autoScrolling = false);
+  }
+
   void _scrollBy(double delta) {
     if (!_scroll.hasClients) return;
     final max = _scroll.position.maxScrollExtent;
@@ -534,6 +624,10 @@ class _ReaderPageState extends State<ReaderPage> {
                   onBookmark: _toggleBookmark,
                   onShelf: _toggleShelf,
                   onDetail: () => openBook(widget.bookId),
+                  listening: _listenOpen,
+                  onListen: _segments.isNotEmpty && _segments.first.ready
+                      ? () => (_listenOpen ? _stopListen() : _startListen())
+                      : null,
                   onMoyu: _segments.isNotEmpty && _segments.first.ready
                       ? () {
                           _savePosition();
@@ -590,6 +684,28 @@ class _ReaderPageState extends State<ReaderPage> {
                   ),
                 ),
               ),
+              // 听书条：放在底栏上方，不挡住翻章操作
+              if (_listenOpen)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: _chrome || _settingsOpen || _tocOpen ? 78 : 18,
+                  child: Center(
+                    child: AudioBar(
+                      bookId: widget.bookId,
+                      bookTitle: CatalogRepository.instance.peek(widget.bookId)?.book?.title ??
+                          LocalLibrary.instance.of(widget.bookId)?.book.title ??
+                          '',
+                      chapters: _chapters,
+                      startChapterId: chapter.id,
+                      startPara: _listenPara,
+                      colors: palette,
+                      onChapter: _followChapter,
+                      onPoint: _followPoint,
+                      onClose: _stopListen,
+                    ),
+                  ),
+                ),
               // 目录抽屉
               AnimatedPositioned(
                 duration: const Duration(milliseconds: 240),
@@ -694,14 +810,7 @@ class _ReaderPageState extends State<ReaderPage> {
                           ),
                         )
                     else if (seg.content.isNotEmpty)
-                      ...splitParagraphs(seg.content).map((p) => Padding(
-                            padding: EdgeInsets.only(bottom: settings.paraSpacing * settings.fontSize),
-                            child: Text(
-                              settings.indent ? '　　${p.text}' : p.text,
-                              style: textStyle,
-                              textAlign: TextAlign.justify,
-                            ),
-                          ))
+                      ..._paragraphRows(seg, settings, textStyle, palette)
                     else if (seg.error != null)
                       _ErrorBlock(
                         message: seg.error!,
@@ -729,6 +838,38 @@ class _ReaderPageState extends State<ReaderPage> {
         },
       ),
     );
+  }
+
+  /// 段落行：包一层高亮容器，并保留 GlobalKey 供跟读精确滚动。
+  /// 高亮只在段落下标变化时刷新，读到哪段就亮哪段。
+  List<Widget> _paragraphRows(
+    _Segment seg,
+    ReaderSettings settings,
+    TextStyle textStyle,
+    ({Color bg, Color text, Color secondary, Color border, Color accent}) palette,
+  ) {
+    final paras = splitParagraphs(seg.content);
+    final keys = _paraKeys.putIfAbsent(seg.chapter.id, () => List.generate(paras.length, (_) => GlobalKey()));
+    if (keys.length < paras.length) {
+      keys.addAll(List.generate(paras.length - keys.length, (_) => GlobalKey()));
+    }
+    return [
+      for (var i = 0; i < paras.length; i++)
+        _ParaRow(
+          key: keys[i],
+          index: i,
+          active: _listenIndex,
+          highlight: palette.accent.withValues(alpha: 0.12),
+          child: Padding(
+            padding: EdgeInsets.only(bottom: settings.paraSpacing * settings.fontSize),
+            child: Text(
+              settings.indent ? '　　${paras[i].text}' : paras[i].text,
+              style: textStyle,
+              textAlign: TextAlign.justify,
+            ),
+          ),
+        ),
+    ];
   }
 
   Widget _buildPaged(ReaderSettings settings, ({Color bg, Color text, Color secondary, Color border, Color accent}) palette, Chapter chapter) {
@@ -810,6 +951,8 @@ class _Header extends StatelessWidget {
     required this.onBookmark,
     required this.onShelf,
     required this.onDetail,
+    required this.listening,
+    required this.onListen,
     required this.onMoyu,
     required this.onFullscreen,
     required this.onSettings,
@@ -825,6 +968,8 @@ class _Header extends StatelessWidget {
   final VoidCallback onBookmark;
   final VoidCallback onShelf;
   final VoidCallback onDetail;
+  final bool listening;
+  final VoidCallback? onListen;
   final VoidCallback? onMoyu;
   final VoidCallback onFullscreen;
   final VoidCallback onSettings;
@@ -870,6 +1015,7 @@ class _Header extends StatelessWidget {
           ),
           tool(marked ? Icons.bookmark : Icons.bookmark_border, marked ? '删除书签（B）' : '添加书签（B）', onBookmark, active: marked),
           tool(inShelf ? Icons.star : Icons.star_border, inShelf ? '移出书架' : '加入书架', onShelf, active: inShelf),
+          tool(Icons.headphones, listening ? '关闭听书' : '听书（朗读有声版）', onListen, active: listening),
           tool(Icons.info_outline, '书籍详情', onDetail),
           tool(Icons.visibility_outlined, '摸鱼：只显示正文', onMoyu, text: '摸鱼'),
           tool(fullscreen ? Icons.fullscreen_exit : Icons.fullscreen, fullscreen ? '退出全屏（F）' : '全屏（F）', onFullscreen),
@@ -1015,6 +1161,40 @@ class _ErrorBlock extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// 正文里的一段：听书跟读时给当前段加一层淡色底。
+/// 用 ValueListenableBuilder 只让这一段自己重建，不牵动整章。
+class _ParaRow extends StatelessWidget {
+  const _ParaRow({
+    super.key,
+    required this.index,
+    required this.active,
+    required this.highlight,
+    required this.child,
+  });
+
+  final int index;
+  final ValueListenable<int?> active;
+  final Color highlight;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<int?>(
+      valueListenable: active,
+      child: child,
+      builder: (context, value, built) {
+        if (value != index) return built!;
+        return Container(
+          margin: const EdgeInsets.symmetric(horizontal: -6),
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          decoration: BoxDecoration(color: highlight, borderRadius: BorderRadius.circular(4)),
+          child: built,
+        );
+      },
     );
   }
 }
