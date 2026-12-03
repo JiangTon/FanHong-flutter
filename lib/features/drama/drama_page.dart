@@ -1,18 +1,17 @@
-/// 短剧：走本机 hongguo-web 服务的分类 / 榜单 / 搜索 + 竖版封面墙。
+/// 短剧：红果官网分类 / 榜单 / 搜索 + 竖版封面墙（全部内置，无外部依赖）。
 ///
-/// 所有数据都来自 hongguo-web（本地 8787 端口）：
-/// - 推荐页与四个榜单走 `/api/home` 与 `/api/category?tid=`；
-/// - 搜索框 / 题材词走 `/api/search`；
-/// - 详情走 `/api/detail`，播放走 `/api/play`。
-///
-/// 服务未启动时会给出明确提示，不再无限停在骨架屏。
+/// 所有数据都来自 hongguoduanju.com：
+/// - 推荐页走官网分类 SSR，四个榜单走官网榜单页；
+/// - 搜索框 / 题材词走官网搜索 API；
+/// - 详情与分集 vid 来自官网详情 SSR；
+/// - 播放地址来自官网网页播放通道，用系统浏览器打开。
 library;
 
 import 'package:flutter/material.dart';
 
 import '../../data/models/drama.dart';
 import '../../data/repositories/hongguo_repository.dart';
-import '../../data/sources/fanqie/hongguo_bridge_api.dart';
+import '../../data/sources/fanqie/hongguo_web_api.dart';
 import '../../ui/theme/app_theme.dart';
 import '../../ui/theme/tokens.dart';
 import '../../ui/widgets/common.dart';
@@ -20,17 +19,19 @@ import 'drama_detail_page.dart';
 
 /// 频道：0 是官网分类推荐，其后依次是四个榜单
 class _Channel {
-  const _Channel(this.label, this.tid);
+  const _Channel(this.label, this.rankId);
 
   final String label;
-  final String tid;
+
+  /// 为空表示官网分类推荐，否则是榜单路由
+  final String? rankId;
 
   static const List<_Channel> all = [
-    _Channel('热门', 'short'),
-    _Channel('短剧热播', 'rank_hot'),
-    _Channel('真人剧', 'human'),
-    _Channel('漫剧', 'comic'),
-    _Channel('AI 剧', 'ai'),
+    _Channel('热门', null),
+    _Channel('短剧热播', 'hot-drama'),
+    _Channel('真人剧', 'hot-real-drama'),
+    _Channel('漫剧', 'hot-comic-drama'),
+    _Channel('AI 剧', 'hot-ai-drama'),
   ];
 }
 
@@ -93,7 +94,12 @@ class _DramaPageState extends State<DramaPage> with AutomaticKeepAliveClientMixi
       _page = 1;
     });
     try {
-      final page = await HongguoRepository.instance.category(tid: channel.tid, page: 1, refresh: refresh);
+      final HongguoPage page;
+      if (channel.rankId == null) {
+        page = await HongguoRepository.instance.category(page: 1, refresh: refresh);
+      } else {
+        page = await HongguoRepository.instance.rank(channel.rankId!, page: 1, refresh: refresh);
+      }
       if (!mounted) return;
       setState(() {
         _list = page.items;
@@ -119,11 +125,13 @@ class _DramaPageState extends State<DramaPage> with AutomaticKeepAliveClientMixi
       _page = page;
     });
     try {
-      final HongguoBridgePage result;
+      final HongguoPage result;
       if (_searched) {
         result = await HongguoRepository.instance.search(_keyword, page: page);
+      } else if (channel.rankId == null) {
+        result = await HongguoRepository.instance.category(page: page);
       } else {
-        result = await HongguoRepository.instance.category(tid: channel.tid, page: page);
+        result = await HongguoRepository.instance.rank(channel.rankId!, page: page);
       }
       if (!mounted) return;
       setState(() {
@@ -218,7 +226,7 @@ class _DramaPageState extends State<DramaPage> with AutomaticKeepAliveClientMixi
         SectionHeader(
           title: _searched
               ? '搜索结果'
-              : (channel.tid == 'short' ? '正在热播' : channel.label),
+              : (channel.rankId == null ? '正在热播' : channel.label),
           padding: const EdgeInsets.only(top: 20, bottom: 12),
           trailing: _pager(c),
         ),

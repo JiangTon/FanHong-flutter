@@ -1,71 +1,77 @@
-/// 红果短剧数据的取数与缓存。
+/// 红果短剧数据的取数与缓存（全部内置，不依赖外部服务）。
 ///
-/// 数据全部来自本机 hongguo-web 服务（见 hongguo_bridge_api.dart），
-/// Flutter 不直连官网，避免本机网络/代理把请求挂住。
+/// 数据来自 hongguoduanju.com 的 SSR 与搜索 API，播放地址来自官网网页播放通道，
+/// 都在本应用内直接完成（见 hongguo_web_api.dart）。
 library;
 
+import 'dart:async';
+
 import '../models/drama.dart';
-import '../sources/fanqie/hongguo_bridge_api.dart';
+import '../sources/fanqie/hongguo_web_api.dart';
 
 class HongguoRepository {
   HongguoRepository._();
 
   static final HongguoRepository instance = HongguoRepository._();
 
-  static const Duration _ttl = Duration(minutes: 10);
+  static const Duration _ttl = Duration(minutes: 15);
 
-  final Map<String, _Entry<HongguoBridgePage>> _pages = {};
+  final Map<String, _Entry<HongguoPage>> _pages = {};
   final Map<String, _Entry<Drama>> _details = {};
+  final Map<String, Future<String?>> _plays = {};
 
-  /// 首页 / 频道（tid 为空走 home）
-  Future<HongguoBridgePage> category({String tid = 'short', int page = 1, bool refresh = false}) async {
-    final key = tid.isEmpty ? 'home/$page' : 'category/$tid/$page';
-    return _loadPage(key, () => tid.isEmpty
-        ? HongguoBridgeApi.instance.home(page: page)
-        : HongguoBridgeApi.instance.category(tid, page: page), refresh);
+  /// 分类推荐
+  Future<HongguoPage> category({int page = 1, bool refresh = false}) async {
+    return _loadPage('category/$page', () => HongguoWebApi.instance.category(page: page), refresh);
   }
 
-  /// 榜单：沿用频道接口，tid 是 rank_*
-  Future<HongguoBridgePage> rank(String route, {int page = 1, bool refresh = false}) async {
-    // 兼容旧路由名（hot-drama → rank_hot）
-    final tid = route.startsWith('rank_') ? route : 'rank_hot';
-    return category(tid: tid, page: page, refresh: refresh);
+  /// 榜单
+  Future<HongguoPage> rank(String route, {int page = 1, bool refresh = false}) async {
+    return _loadPage('rank/$route/$page', () => HongguoWebApi.instance.rank(route, page: page), refresh);
   }
 
   /// 搜索
-  Future<HongguoBridgePage> search(String keyword, {int page = 1, bool refresh = false}) async {
+  Future<HongguoPage> search(String keyword, {int page = 1, bool refresh = false}) async {
     final query = keyword.trim();
-    if (query.isEmpty) return const HongguoBridgePage(items: [], page: 1, totalPages: 0);
-    return _loadPage('search/$query/$page', () => HongguoBridgeApi.instance.search(query, page: page), refresh);
+    if (query.isEmpty) return const HongguoPage(items: [], page: 1, totalPages: 0);
+    return _loadPage('search/$query/$page', () => HongguoWebApi.instance.search(query, page: page), refresh);
   }
 
-  /// 详情
+  /// 详情（含分集 vid）
   Future<Drama> detail(String seriesId, {Drama? preview, bool refresh = false}) async {
     final hit = _fresh(_details[seriesId]);
     if (hit != null && !refresh) return _merge(hit, preview);
-    final drama = await HongguoBridgeApi.instance.detail(seriesId);
+    final drama = await HongguoWebApi.instance.detail(seriesId);
     _details[seriesId] = _Entry(drama);
     return _merge(drama, preview);
   }
 
-  /// 详情已带完整分集 id 列表
+  /// 官网分集 vid → 选集列表
   List<DramaEpisode> episodes(Drama drama) => [
         for (var i = 0; i < drama.vids.length; i++)
-          DramaEpisode(id: drama.vids[i], title: drama.vids.isEmpty ? '' : '第${i + 1}集', index: i),
+          DramaEpisode(id: drama.vids[i], title: '第${i + 1}集', index: i),
       ];
 
-  /// 播放地址（走 hongguo-web 的 /api/play）
-  Future<String?> playUrl(String episodeId) => HongguoBridgeApi.instance.playUrl(episodeId);
+  /// 播放地址：内置官网网页播放通道（同一 vid 短时复用）
+  Future<String?> playUrl(String vid) {
+    final id = vid.trim();
+    final running = _plays[id];
+    if (running != null) return running;
+    final future = HongguoWebApi.instance.playUrl(id);
+    _plays[id] = future;
+    // 只在清理用，绝不让 await 等这个派生的 future（曾因此死锁）
+    unawaited(future.then((_) => _plays.remove(id), onError: (_) => _plays.remove(id)));
+    return future;
+  }
 
-  Future<bool> get serviceAvailable => HongguoBridgeApi.instance.isAvailable();
-
-  Future<HongguoBridgePage> _loadPage(
+  Future<HongguoPage> _loadPage(
     String key,
-    Future<HongguoBridgePage> Function() loader,
+    Future<HongguoPage> Function() loader,
     bool refresh,
   ) async {
     final hit = _fresh(_pages[key]);
     if (hit != null && !refresh) return hit;
+    // 注意：这里不要做 _inflight 去重 + whenComplete，曾导致 await 永久挂起（见 API-NOTES §11.2）。
     final result = await loader();
     _pages[key] = _Entry(result);
     return result;
@@ -79,9 +85,11 @@ class HongguoRepository {
       intro: detail.intro.isNotEmpty ? detail.intro : preview.intro,
       cover: detail.cover.isNotEmpty ? detail.cover : preview.cover,
       episodeCount: detail.episodeCount > 0 ? detail.episodeCount : preview.episodeCount,
-      role: preview.role,
+      role: detail.role.isNotEmpty ? detail.role : preview.role,
       category: detail.category.isNotEmpty ? detail.category : preview.category,
-      playCount: preview.playCount,
+      playCount: detail.playCount > 0 ? detail.playCount : preview.playCount,
+      durationSeconds: detail.durationSeconds,
+      producer: detail.producer,
       source: 'web',
       score: detail.score.isNotEmpty ? detail.score : preview.score,
       heatText: detail.heatText.isNotEmpty ? detail.heatText : preview.heatText,
@@ -101,6 +109,7 @@ class HongguoRepository {
   void clear() {
     _pages.clear();
     _details.clear();
+    _plays.clear();
   }
 }
 

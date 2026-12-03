@@ -1,7 +1,7 @@
 name: fanhong
 description: "番红 · 阅读、离线下载与导出（跨平台桌面客户端）"
 publish_to: "none"
-version: 1.8.0+5
+version: 1.9.0+6
 
 environment:
   sdk: ^3.9.0

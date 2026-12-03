@@ -70,6 +70,34 @@ class HongguoWebApi {
   static String playerUrl(String seriesId) => '$host/player/$seriesId';
   static String detailUrl(String seriesId) => '$host/detail?series_id=$seriesId';
 
+  /// 官网网页播放通道：内置取播放地址，不依赖任何外部服务/签名。
+  ///
+  /// `POST /api/video/protected/fallback-play-info`，body `{"item_id":"<vid>"}`，
+  /// 带浏览器 UA + Referer/Origin，直接返回明文 mp4 的 `main_url`（约 6 分钟有效）。
+  /// hongguo-web 项目里也是优先走这条（见其 vendor/hongguo.cjs `webPlayStream`）。
+  static const String _playApi = '$host/api/video/protected/fallback-play-info';
+  static const String _playUa = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
+      '(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0';
+
+  Future<String?> playUrl(String vid) async {
+    final id = vid.trim();
+    if (id.isEmpty) return null;
+    final req = HttpReq(_playApi).post(utf8.encode(jsonEncode({'item_id': id})));
+    req.timeout = const Duration(seconds: 20);
+    req.withHeaders({
+      'User-Agent': _playUa,
+      'Content-Type': 'application/json',
+      'Referer': '$host/',
+      'Origin': host,
+    });
+    final res = await req.send();
+    if (res.status != 200 || res.bytes.isEmpty) return null;
+    final payload = jsonDecode(res.text);
+    if (payload is! Map) return null;
+    final url = strOf(payload['main_url']);
+    return url.startsWith('http') ? url : null;
+  }
+
   /// 分类推荐，支持页码（实测 page=2 生效，共 34 页 / 800 部）。
   Future<HongguoPage> category({int page = 1, String sortType = '1'}) async {
     final query = <String, String>{

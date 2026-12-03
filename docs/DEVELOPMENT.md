@@ -225,12 +225,12 @@ del "%APPDATA%\com.fanqie\fanhong\location.json"
     `parseSearchPayload()`（可单测）；短剧页搜索/翻页、详情页选集全部走官网，
     移除 UI 对 `DramaApi` / `DramaRepository` 的依赖。同时按反馈把**所有页面标题下的副标题行**
     （PageHeader.subtitle）去掉，只留标题本身；列表项里的 subtitle 保留。
-14. **改走 hongguo-web 本地服务（v1.8.0）**：用户反馈短剧页一直停在骨架屏。排查发现
-    `HongguoRepository._loadPage` 的 `_inflight` 去重自锁（`whenComplete` 挂起），
-    与代理、官网均无关；去掉去重后 68ms 完成。同时按用户要求把数据源换成
-    `hongguo-web` 本地服务（8787），Flutter 只请求本机 HTTP，顺带拿到 `/api/play`
-    的可播放地址。新增 `hongguo_bridge_api.dart`、启动脚本 `启动短剧服务.bat`。
-    详见 API-NOTES §11.2。
+14. **修复骨架屏死锁 + 播放内置（v1.8.0 → v1.9.0）**：用户反馈短剧页一直停在骨架屏。
+    排查发现 `HongguoRepository._loadPage` 的 `_inflight` 去重自锁（`whenComplete` 挂起），
+    与代理、官网均无关；去掉去重后 68ms 完成。期间曾按用户要求短暂改走 hongguo-web
+    本地服务，随后找到官网网页播放通道 `POST /api/video/protected/fallback-play-info`
+    （返回明文 MP4，无需签名），于是**把外部服务彻底去掉**，数据 + 播放全部内置直连官网。
+    `HongguoWebApi.playUrl(vid)` 就是这条通道，删除了 bridge 与启动脚本。详见 API-NOTES §11.2。
 
 ## 6. 已修问题清单（按调试顺序）
 
@@ -266,9 +266,9 @@ del "%APPDATA%\com.fanqie\fanhong\location.json"
 
 按「值不值得做」排：
 
-1. **短剧服务依赖**：短剧页需要先启动本机 hongguo-web 服务（双击 `启动短剧服务.bat`），
-   否则显示明确提示。播放走系统浏览器打开服务返回的流地址（服务端已完成签名/解密/转码），
-   应用内不内嵌播放器。若以后要脱离服务，可用 API-NOTES §11.2 末尾记的官网网页播放通道降级。
+1. **短剧播放**：数据 + 播放地址全部内置直连红果官网，无外部服务依赖。播放走系统浏览器
+   打开官网下发的明文 MP4 地址（约 6 分钟有效，过期重新点一次即可），应用内不内嵌播放器。
+   若官网某天关掉网页播放通道，可考虑恢复 hongguo-web 服务端方案（见 API-NOTES §11.2）。
 2. **听书**：番茄的音频接口（音色、时间轴）未接；TTS 也未做。
 3. **段评**：读接口（段落评论数、列表、回复）已在 `app_api.dart` 实现，界面没接。
 4. **漫剧**：`tab_type=19` 的卡片还没解析。

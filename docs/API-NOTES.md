@@ -407,10 +407,9 @@ README 明确写「本仓库只用于发布安装包，不包含源代码」。�
   `categoryData()` 还查旧的 `category_page`（已过期），榜单 `rankData()` 的
   `data-fn-args` 正则也已失效——以实测结构为准。
 
-### 11.2 最终方案：改走 hongguo-web 本地服务（2026-12-03）
+### 11.2 骨架屏死锁排查与最终「全内置」方案（2026-12-03）
 
-Flutter 直连官网在部分 Windows 环境里会**永远停在骨架屏**（请求既不返回也不报错）。
-排查过程与结论：
+短剧页曾一直停在骨架屏（请求既不返回也不报错）。排查过程：
 
 1. 先怀疑代理：环境里有 `http_proxy=127.0.0.1:58079`，但实测 dart:io 的 `HttpClient`
    默认不读环境变量，带代理也 1.4 秒返回 200；`findProxy: DIRECT` 只是防御性保留。
@@ -423,24 +422,35 @@ Flutter 直连官网在部分 Windows 环境里会**永远停在骨架屏**（�
    ```
    去掉 `_inflight` 去重后，全链路 68ms 完成。页面层曾加 `.timeout()` 试图兜底，
    但 widget 测试里会留下未取消的 Timer（`A Timer is still pending`），已撤销。
-4. 同时按用户要求把数据源换成 **hongguo-web 本地服务**，彻底绕开外网直连，
-   并顺带拿到**可播放地址**（服务端已完成签名、CENC 解密与转码）。
+4. 期间按用户要求短暂改走 hongguo-web 本地服务（8787），后来发现**官网自己就有播放通道**，
+   于是把外部服务彻底去掉，数据 + 播放全部内置直连官网。
 
-**最终链路**：Flutter → `http://127.0.0.1:8787` → hongguo-web（Node）→ 红果官网/App。
+**最终链路（全内置，无外部依赖）**：Flutter → hongguoduanju.com
 
-| Flutter 侧 | hongguo-web 接口 | 实测返回 |
+| 用途 | 接口 | 实测返回 |
 | --- | --- | --- |
-| `HongguoBridgeApi.home()` | `GET /api/home?source=hongguo&page=N` | 24 部/页，含 score/heat/tags/rank |
-| `HongguoBridgeApi.category(tid)` | `GET /api/category?source=hongguo&tid=&page=` | 短剧 / 真人剧 / 漫剧 / AI 剧 / 4 个榜单 |
-| `HongguoBridgeApi.search(q)` | `GET /api/search?source=hongguo&q=&page=` | 按关键词过滤（如「总裁」命中 4 部） |
-| `HongguoBridgeApi.detail(id)` | `GET /api/detail?source=hongguo&id=` | 简介/集数/标签 + `episodes[]`（78 集） |
-| `HongguoBridgeApi.playUrl(epId)` | `GET /api/play?id=<epId>` | `/api/stream/<epId>?q=auto`，浏览器直接打开即播 |
+| 分类推荐 | `GET /category?tab=1&sort_type=1&page=N` → `_ROUTER_DATA` | 24 部/页，34 页 800 部 |
+| 榜单 | `GET /rank/<route>` → `_ROUTER_DATA` | 20 部/页，4 个榜 |
+| 搜索 | `GET /api/search/result?aid=8662&query=&page=N` | 10 条/页，带分页 |
+| 详情 | `GET /detail?series_id=<id>` → `_ROUTER_DATA` | 简介/评分/标签 + `vid_list`（5 个 vid） |
+| **播放地址** | `POST /api/video/protected/fallback-play-info` | 明文 MP4 `main_url`，约 6 分钟有效 |
 
-**服务启动**：项目根目录 `启动短剧服务.bat`（自动装依赖、固定 8787），
-或手动 `cd hongguo-web/server && node index.mjs`。服务未启动会返回明确错误。
+**播放通道细节**（`HongguoWebApi.playUrl(vid)`，就是 hongguo-web 的 `webPlayStream` 同源实现）：
 
-**播放地址还有一条更短的路**（备用）：官网网页播放器通道
-`POST https://hongguoduanju.com/api/video/protected/fallback-play-info`，
-body `{"item_id":"<vid>"}`，带浏览器 UA + `Referer/Origin: https://hongguoduanju.com/`，
-直接返回明文 mp4 的 `main_url`（实测 206 + `ftypisom`、约 6 分钟有效）。
-项目当前用 hongguo-web 的 `/api/play`（含清晰度与转码），这条可作为无服务端时的降级方案。
+```
+POST https://hongguoduanju.com/api/video/protected/fallback-play-info
+Headers: User-Agent: <浏览器 UA>
+         Content-Type: application/json
+         Referer: https://hongguoduanju.com/
+         Origin: https://hongguoduanju.com
+Body:    {"item_id":"<官网详情给的 v1_ 开头 vid>"}
+```
+
+返回 `{"main_url":"https://...mp4?...","url_expire":<秒级时间戳>,"server_time":...}`。
+实测 Dart 侧 324ms 拿到直链，Range 请求返回 `206` + `ftypisom`，无需签名/设备注册/CENC 解密。
+链接约 6 分钟过期，过期后重新点一次即可。桌面端不内嵌播放器，交给系统浏览器打开。
+
+> 历史方案（已移除）：hongguo-web 本地服务 `/api/home`、`/api/category`、`/api/search`、
+> `/api/detail`、`/api/play` 也可用，但需要额外启动 Node 服务；既然官网通道已够用，
+> 相关 bridge API 与启动脚本已删除。若官网某天关掉网页播放通道，可参考 hongguo-web
+> 项目的 `server/sdk-playback`（官方 SDK V5 取址）恢复服务端方案。

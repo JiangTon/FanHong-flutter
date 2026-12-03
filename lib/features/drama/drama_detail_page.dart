@@ -1,7 +1,7 @@
-/// 短剧详情：走 hongguo-web 的简介、演员、选集与播放。
+/// 短剧详情：红果官网下发的简介、演员、选集；播放地址内置解析。
 ///
-/// 数据来自本机 hongguo-web 服务；播放地址由它的 /api/play 解析，
-/// 在浏览器打开本地流地址即可观看（服务端已完成签名/解密/转码）。
+/// 数据来自官网 SSR，播放地址走官网网页播放通道（应用内直接请求），
+/// 拿到明文 mp4 后用系统浏览器打开即可观看。
 library;
 
 import 'package:flutter/material.dart';
@@ -71,7 +71,7 @@ class _DramaDetailPageState extends State<DramaDetailPage> {
     try {
       final url = await HongguoRepository.instance.playUrl(target);
       if (url == null || url.isEmpty) {
-        if (mounted) showToast(context, '没有拿到播放地址，请检查 hongguo-web 服务');
+        if (mounted) showToast(context, '没有拿到播放地址，请检查网络');
         return;
       }
       final ok = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
@@ -269,8 +269,8 @@ class _DramaDetailPageState extends State<DramaDetailPage> {
         ),
         const SizedBox(height: 10),
         Text(
-          '播放地址由本机 hongguo-web 服务解析（签名、解密、转码都在它那边完成），'
-          '点上方按钮会在浏览器中播放。需要先启动 hongguo-web 服务。',
+          '播放地址由官网网页播放通道在应用内解析，点上方按钮会在浏览器中播放。'
+          '桌面端不内嵌播放器，所以播放交给系统浏览器。',
           style: TextStyle(fontSize: 10.5, height: 1.8, color: c.textSecondary.withValues(alpha: 0.8)),
         ),
       ],
@@ -389,7 +389,7 @@ class _EpisodeSheet extends StatelessWidget {
           ),
           const SizedBox(height: 14),
           Text(
-            '播放地址由本机 hongguo-web 服务解析，点下方按钮在浏览器中播放这一集。',
+            '播放地址在应用内解析，点下方按钮在浏览器中播放这一集。',
             style: TextStyle(fontSize: 12, height: 1.7, color: c.textSecondary),
           ),
           const SizedBox(height: 8),
@@ -414,8 +414,8 @@ class _EpisodeSheet extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           Text(
-            '服务端已完成签名、CENC 解密与转码，浏览器拿到的是标准 MP4 / HLS。'
-            '需要先启动 hongguo-web 服务。',
+            '官网网页播放器通道直接下发明文 MP4 地址，无需签名或设备注册；'
+            '桌面端不内嵌播放器，播放交给系统浏览器。',
             style: TextStyle(fontSize: 10.5, height: 1.85, color: c.textSecondary.withValues(alpha: 0.85)),
           ),
         ],
