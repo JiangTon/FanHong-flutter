@@ -111,6 +111,12 @@ flutter build macos --release
 flutter build linux --release
 ```
 
+图标由 `tool/gen_icon.dart` 从一张 logo 生成（三端尺寸 + 去白底）：
+
+```bash
+dart run tool/gen_icon.dart 你的logo.png
+```
+
 产物：
 
 - Windows：`build/windows/x64/runner/Release/fanqie_story.exe`

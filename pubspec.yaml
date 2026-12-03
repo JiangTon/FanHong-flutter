@@ -32,6 +32,10 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^5.0.0
+  # 只给 tool/gen_icon.dart 用：把一张 logo 生成三端图标
+  image: ^4.3.0
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/icon/

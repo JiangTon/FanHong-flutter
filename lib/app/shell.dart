@@ -142,15 +142,15 @@ class _SidebarState extends State<_Sidebar> {
                 padding: EdgeInsets.only(left: 22, top: Platform.isMacOS ? 22 : 18),
                 child: Row(
                   children: [
-                    Container(
-                      width: 22,
-                      height: 22,
-                      decoration: BoxDecoration(
-                        color: c.accent,
-                        borderRadius: BorderRadius.circular(7),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: Image.asset(
+                        'assets/icon/logo_256.png',
+                        width: 24,
+                        height: 24,
+                        fit: BoxFit.contain,
+                        filterQuality: FilterQuality.medium,
                       ),
-                      alignment: Alignment.center,
-                      child: Text('番', style: TextStyle(color: c.onAccent, fontSize: 12, fontFamily: AppFonts.serif)),
                     ),
                     const SizedBox(width: 9),
                     Text('番茄故事', style: serifStyle(size: 14.5, color: c.textPrimary, weight: FontWeight.w600)),
