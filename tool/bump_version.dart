@@ -1,5 +1,5 @@
-/// 版本号迭代：一次改三处，避免 pubspec 和界面显示各说各话。
-/// 同步 `pubspec.yaml`、`lib/core/app_info.dart`、`windows/runner/Runner.rc`。
+/// 版本号迭代：一次改多处，避免 pubspec、界面显示和安装包各说各话。
+/// 同步 `pubspec.yaml`、`lib/core/app_info.dart`、`windows/runner/Runner.rc`、`installer/FanHong.iss`。
 ///
 /// 用法（在仓库根目录执行）：
 ///   dart run tool/bump_version.dart minor     # 新功能：1.5.0 → 1.6.0
@@ -103,6 +103,17 @@ void main(List<String> args) {
     stdout.writeln('已写入 pubspec.yaml、lib/core/app_info.dart、windows/runner/Runner.rc');
   } else {
     stdout.writeln('已写入 pubspec.yaml、lib/core/app_info.dart');
+  }
+
+  // Inno Setup 安装包脚本里的版本号：跟 pubspec 保持一致，免得每次打包忘改
+  final iss = File('installer/FanHong.iss');
+  if (iss.existsSync()) {
+    final issText = iss.readAsStringSync();
+    final issRe = RegExp(r'#define MyAppVersion\s+"\d+\.\d+\.\d+"');
+    if (issRe.hasMatch(issText)) {
+      iss.writeAsStringSync(issText.replaceFirst(issRe, '#define MyAppVersion   "$nextVersion"'));
+      stdout.writeln('已同步 installer/FanHong.iss 的 MyAppVersion = $nextVersion');
+    }
   }
   stdout.writeln('下一步：flutter build windows --release（关于弹窗会显示 v$nextVersion 与新的构建时间）');
 }

@@ -182,14 +182,8 @@ class _BookshelfPageState extends State<BookshelfPage> with AutomaticKeepAliveCl
                   (context, i) => _ShelfTile(
                     item: shelf.items[i],
                     offline: offline.of(shelf.items[i].book.id),
-                    onTap: () {
-                      final item = shelf.items[i];
-                      if (item.lastReadChapterId.isNotEmpty) {
-                        openReader(item.book.id, item.lastReadChapterId);
-                      } else {
-                        openBook(item.book.id);
-                      }
-                    },
+                    // 从书架点书直接进阅读页；没读过就传空，阅读页会从第一章开始
+                    onTap: () => openReader(shelf.items[i].book.id, shelf.items[i].lastReadChapterId),
                     onRemove: () => shelf.remove(shelf.items[i].book.id),
                   ),
                   childCount: shelf.items.length,
@@ -257,13 +251,8 @@ class _BookshelfPageState extends State<BookshelfPage> with AutomaticKeepAliveCl
                     return _HistoryTile(
                       item: merged,
                       when: _whenText(h.updatedAt),
-                      onTap: () {
-                        if (merged.lastReadChapterId.isNotEmpty) {
-                          openReader(merged.book.id, merged.lastReadChapterId);
-                        } else {
-                          openBook(merged.book.id);
-                        }
-                      },
+                      // 历史里的书同样直接进阅读页，没进度从第一章开始
+                      onTap: () => openReader(merged.book.id, merged.lastReadChapterId),
                     );
                   },
                 );
@@ -295,7 +284,7 @@ class _BookshelfPageState extends State<BookshelfPage> with AutomaticKeepAliveCl
               final item = offline.items[i];
               return _OfflineTile(
                 item: item,
-                onTap: () => openBook(item.bookId),
+                onTap: () => openReader(item.bookId, shelf.itemOf(item.bookId)?.lastReadChapterId ?? ''),
                 onDelete: () => offline.delete(item.bookId),
               );
             },

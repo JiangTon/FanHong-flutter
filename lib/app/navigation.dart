@@ -36,3 +36,14 @@ void popPage([Object? result]) {
   final nav = _nav;
   if (nav != null && nav.canPop()) nav.pop(result);
 }
+
+/// 回到主界面（导航栈第一个路由），清掉详情页等中间层。
+///
+/// 阅读页的 Esc / 返回用它：从「发现/搜索 → 详情页 → 阅读页」进来时，
+/// 一步回到主界面并停在原 tab，而不是退回详情页；从书架直接进阅读页时，
+/// 栈里只有阅读页，效果等同于普通返回。
+void popToShell() {
+  final nav = _nav;
+  if (nav == null) return;
+  nav.popUntil((route) => route.isFirst);
+}

@@ -46,3 +46,7 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+/design/
+# 安装包产物不入库，但配置脚本 FanHong.iss 要保留
+/installer/Output/

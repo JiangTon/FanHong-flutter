@@ -2,6 +2,7 @@
 library;
 
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -393,7 +394,8 @@ class _ReaderPageState extends State<ReaderPage> {
       } else if (_tocOpen) {
         setState(() => _tocOpen = false);
       } else {
-        popPage();
+        _savePosition();
+        popToShell();
       }
       return KeyEventResult.handled;
     }
@@ -575,7 +577,7 @@ class _ReaderPageState extends State<ReaderPage> {
                 ],
               ),
             ),
-            Positioned(top: 16, left: 16, child: AppButton(label: '返回', dense: true, icon: Icons.arrow_back, onPressed: () => popPage())),
+            Positioned(top: 16, left: 16, child: AppButton(label: '返回', dense: true, icon: Icons.arrow_back, onPressed: popToShell)),
           ],
         ),
       );
@@ -603,6 +605,20 @@ class _ReaderPageState extends State<ReaderPage> {
                     ? _buildPaged(settings, palette, chapter)
                     : _buildScroll(settings, palette),
               ),
+              // 顶部拖动条 + 窗口按钮：阅读页是全屏页，盖住了主界面的无边框窗口控制，
+              // 这里补回来，否则在阅读页无法拖动窗口、无法最小化。
+              if (Platform.isWindows || Platform.isLinux)
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 112,
+                  height: 34,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.translucent,
+                    onPanStart: (_) => DesktopWindow.startDragging(),
+                    onDoubleTap: DesktopWindow.toggleMaximize,
+                  ),
+                ),
               // 顶栏
               AnimatedPositioned(
                 duration: const Duration(milliseconds: 220),
@@ -617,7 +633,7 @@ class _ReaderPageState extends State<ReaderPage> {
                   fullscreen: _fullscreen,
                   onBack: () {
                     _savePosition();
-                    popPage();
+                    popToShell();
                   },
                   onToc: () => setState(() {
                     _tocOpen = true;
@@ -755,6 +771,9 @@ class _ReaderPageState extends State<ReaderPage> {
                     onClose: () => setState(() => _settingsOpen = false),
                   ),
                 ),
+              // 窗口按钮放最上层，避免被居中的顶栏玻璃条遮住
+              if (Platform.isWindows || Platform.isLinux)
+                Positioned(top: 5, right: 8, child: _ReaderWindowButtons(colors: palette, chrome: _chrome)),
             ],
           ),
         ),
@@ -1056,6 +1075,7 @@ class _ReaderTool extends StatefulWidget {
     this.onTap,
     this.active = false,
     this.size = 15.5,
+    this.danger = false,
   });
 
   final ({Color bg, Color text, Color secondary, Color border, Color accent}) colors;
@@ -1065,6 +1085,7 @@ class _ReaderTool extends StatefulWidget {
   final VoidCallback? onTap;
   final bool active;
   final double size;
+  final bool danger;
 
   @override
   State<_ReaderTool> createState() => _ReaderToolState();
@@ -1077,7 +1098,10 @@ class _ReaderToolState extends State<_ReaderTool> {
   Widget build(BuildContext context) {
     final c = widget.colors;
     final enabled = widget.onTap != null;
-    final fg = widget.active ? c.accent : (enabled ? c.secondary : c.secondary.withValues(alpha: 0.35));
+    final hovered = _hover && enabled;
+    final fg = hovered && widget.danger
+        ? Colors.white
+        : (widget.active ? c.accent : (enabled ? c.secondary : c.secondary.withValues(alpha: 0.35)));
     return Tooltip(
       message: widget.tip,
       child: MouseRegion(
@@ -1093,9 +1117,11 @@ class _ReaderToolState extends State<_ReaderTool> {
             padding: const EdgeInsets.symmetric(horizontal: 8),
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: widget.active
-                  ? c.accent.withValues(alpha: 0.14)
-                  : (_hover && enabled ? c.text.withValues(alpha: 0.06) : Colors.transparent),
+              color: hovered && widget.danger
+                  ? const Color(0xFFC0392B)
+                  : (widget.active
+                      ? c.accent.withValues(alpha: 0.14)
+                      : (hovered ? c.text.withValues(alpha: 0.06) : Colors.transparent)),
               borderRadius: BorderRadius.circular(8),
             ),
             child: widget.label != null
@@ -1112,6 +1138,45 @@ class _ReaderToolState extends State<_ReaderTool> {
         ),
       ),
     );
+  }
+}
+
+/// 阅读页的窗口按钮：全屏阅读页盖住了主界面控制条，这里补最小化/最大化/关闭。
+/// 跟随沉浸模式（chrome）显隐，隐藏时不可点，避免挡住正文。
+class _ReaderWindowButtons extends StatelessWidget {
+  const _ReaderWindowButtons({required this.colors, required this.chrome});
+
+  final ({Color bg, Color text, Color secondary, Color border, Color accent}) colors;
+  final bool chrome;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = colors;
+    return AnimatedOpacity(
+      duration: const Duration(milliseconds: 200),
+      opacity: chrome ? 1 : 0,
+      child: IgnorePointer(
+        ignoring: !chrome,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _winBtn(Icons.remove, '最小化', c, DesktopWindow.minimize),
+            _winBtn(Icons.crop_square, '最大化/还原', c, DesktopWindow.toggleMaximize),
+            _winBtn(Icons.close, '关闭', c, DesktopWindow.close, danger: true),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _winBtn(
+    IconData icon,
+    String tip,
+    ({Color bg, Color text, Color secondary, Color border, Color accent}) c,
+    VoidCallback onTap, {
+    bool danger = false,
+  }) {
+    return _ReaderTool(icon: icon, tip: tip, colors: c, onTap: onTap, size: 14, danger: danger);
   }
 }
 
