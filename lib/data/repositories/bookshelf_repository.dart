@@ -97,6 +97,9 @@ class BookshelfRepository extends ChangeNotifier {
           progress: localNewer ? l.progress : c.progress,
           addedAt: c.addedAt.isNotEmpty ? c.addedAt : l.addedAt,
           updatedAt: localNewer ? l.updatedAt : c.updatedAt,
+          // 分组来自云书架，以云端为准（本地书没有分组则为空）
+          groupId: c.groupId.isNotEmpty ? c.groupId : l.groupId,
+          groupName: c.groupName.isNotEmpty ? c.groupName : l.groupName,
         ));
       }
       // 本地独有的书（导入的本地书、或上次没同步成功的）保留在末尾

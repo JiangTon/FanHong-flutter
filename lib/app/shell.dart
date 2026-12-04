@@ -211,7 +211,8 @@ class _SidebarState extends State<_Sidebar> {
                         activeIcon: _ShellPageState._items[i].activeIcon,
                         label: _ShellPageState._items[i].label,
                         active: widget.index == i,
-                        badge: i == 3 ? widget.shelfCount : null,
+                        // 数量角标属于书架（索引 2），不是下载
+                        badge: i == 2 ? widget.shelfCount : null,
                         onTap: () => widget.onSelect(i),
                       ),
                   ],

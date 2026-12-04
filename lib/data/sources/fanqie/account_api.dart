@@ -281,7 +281,12 @@ class AccountApi {
       final type = b['book_type'] == null ? '0' : strOf(b['book_type']);
       if (type != '0') continue;
       final added = numOf(b['add_shelf_time']) * 1000;
-      entries.add(_Entry(id: strOf(b['book_id']), addedMs: added > 0 ? added.toInt() : now));
+      entries.add(_Entry(
+        id: strOf(b['book_id']),
+        addedMs: added > 0 ? added.toInt() : now,
+        groupId: strOf(b['group_id']),
+        groupName: strOf(b['group_name']),
+      ));
     }
     return _buildItems(entries);
   }
@@ -380,6 +385,8 @@ class AccountApi {
         progress: ratio,
         addedAt: _iso(e.addedMs),
         updatedAt: _iso(readMs),
+        groupId: e.groupId,
+        groupName: e.groupName,
       ));
     }
     return out;
@@ -444,8 +451,12 @@ class AccountApi {
 }
 
 class _Entry {
-  _Entry({required this.id, required this.addedMs, this.readMs = 0});
+  _Entry({required this.id, required this.addedMs, this.readMs = 0, this.groupId = '', this.groupName = ''});
   final String id;
   final int addedMs;
   final int readMs;
+
+  /// 云书架分组（group_id / group_name），无分组时为空串
+  final String groupId;
+  final String groupName;
 }

@@ -31,6 +31,9 @@ class _BookshelfPageState extends State<BookshelfPage> with AutomaticKeepAliveCl
   String? _historyError;
   DateTime? _historyAt;
 
+  /// 书架分组筛选：groupId（空串=全部，'__ungrouped__'=未分组）
+  String _groupFilter = '';
+
   @override
   bool get wantKeepAlive => true;
 
@@ -143,6 +146,55 @@ class _BookshelfPageState extends State<BookshelfPage> with AutomaticKeepAliveCl
     );
   }
 
+  /// 书架里出现过的分组（按首次出现顺序）：(groupId, groupName, 数量)。
+  /// 没分组的书单独归到 '__ungrouped__'。
+  List<({String id, String name, int count})> _groupsOf(List<BookshelfItem> items) {
+    final order = <String>[];
+    final names = <String, String>{};
+    final counts = <String, int>{};
+    for (final item in items) {
+      final id = item.groupId.isNotEmpty ? item.groupId : '__ungrouped__';
+      if (!counts.containsKey(id)) {
+        order.add(id);
+        names[id] = item.groupId.isNotEmpty ? item.groupName : '未分组';
+        counts[id] = 0;
+      }
+      counts[id] = counts[id]! + 1;
+    }
+    return [for (final id in order) (id: id, name: names[id] ?? '', count: counts[id] ?? 0)];
+  }
+
+  List<BookshelfItem> _visibleShelfItems(List<BookshelfItem> items) {
+    if (_groupFilter.isEmpty) return items;
+    final filtered = items.where((i) {
+      final id = i.groupId.isNotEmpty ? i.groupId : '__ungrouped__';
+      return id == _groupFilter;
+    }).toList();
+    // 选中的组已不存在（书被删光 / 换账号）时回退到全部
+    if (filtered.isEmpty) return items;
+    return filtered;
+  }
+
+  Widget _groupChips(List<({String id, String name, int count})> groups, int total) {
+    final all = [('', '全部', total), ...groups.map((g) => (g.id, g.name, g.count))];
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (final g in all) ...[
+            PillTab(
+              label: g.$2,
+              count: g.$3,
+              active: _groupFilter == g.$1,
+              onTap: () => setState(() => _groupFilter = g.$1),
+            ),
+            const SizedBox(width: 8),
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget _buildBody(BookshelfRepository shelf, OfflineRepository offline) {
     switch (_tab) {
       case _Tab.shelf:
@@ -155,6 +207,8 @@ class _BookshelfPageState extends State<BookshelfPage> with AutomaticKeepAliveCl
           );
         }
         final resume = _resumeItem(shelf.items);
+        final groups = _groupsOf(shelf.items);
+        final visible = _visibleShelfItems(shelf.items);
         return CustomScrollView(
           slivers: [
             if (resume != null)
@@ -169,6 +223,14 @@ class _BookshelfPageState extends State<BookshelfPage> with AutomaticKeepAliveCl
                   ),
                 ),
               ),
+            // 分组筛选：云书架下发 group_id/group_name 时才有分组可切
+            if (groups.length > 1 || (groups.length == 1 && groups.first.id != '__ungrouped__'))
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: _groupChips(groups, shelf.items.length),
+                ),
+              ),
             SliverLayoutBuilder(builder: (context, constraints) {
               final columns = (constraints.crossAxisExtent / 150).floor().clamp(2, 12);
               return SliverGrid(
@@ -180,13 +242,13 @@ class _BookshelfPageState extends State<BookshelfPage> with AutomaticKeepAliveCl
                 ),
                 delegate: SliverChildBuilderDelegate(
                   (context, i) => _ShelfTile(
-                    item: shelf.items[i],
-                    offline: offline.of(shelf.items[i].book.id),
+                    item: visible[i],
+                    offline: offline.of(visible[i].book.id),
                     // 从书架点书直接进阅读页；没读过就传空，阅读页会从第一章开始
-                    onTap: () => openReader(shelf.items[i].book.id, shelf.items[i].lastReadChapterId),
-                    onRemove: () => shelf.remove(shelf.items[i].book.id),
+                    onTap: () => openReader(visible[i].book.id, visible[i].lastReadChapterId),
+                    onRemove: () => shelf.remove(visible[i].book.id),
                   ),
-                  childCount: shelf.items.length,
+                  childCount: visible.length,
                 ),
               );
             }),

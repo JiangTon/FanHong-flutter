@@ -12,6 +12,8 @@ class BookshelfItem {
     this.progress = 0,
     required this.addedAt,
     required this.updatedAt,
+    this.groupId = '',
+    this.groupName = '',
   });
 
   final Book book;
@@ -24,6 +26,10 @@ class BookshelfItem {
   final String addedAt;
   String updatedAt;
 
+  /// 番茄云书架的分组（group_id / group_name），无分组时为空串
+  String groupId;
+  String groupName;
+
   Map<String, dynamic> toJson() => {
         'book': book.toJson(),
         'lastReadChapterId': lastReadChapterId,
@@ -32,6 +38,8 @@ class BookshelfItem {
         'progress': progress,
         'addedAt': addedAt,
         'updatedAt': updatedAt,
+        if (groupId.isNotEmpty) 'groupId': groupId,
+        if (groupName.isNotEmpty) 'groupName': groupName,
       };
 
   factory BookshelfItem.fromJson(Map<String, dynamic> json) => BookshelfItem(
@@ -42,6 +50,8 @@ class BookshelfItem {
         progress: (json['progress'] is num) ? (json['progress'] as num).toDouble() : 0,
         addedAt: '${json['addedAt'] ?? ''}',
         updatedAt: '${json['updatedAt'] ?? ''}',
+        groupId: '${json['groupId'] ?? ''}',
+        groupName: '${json['groupName'] ?? ''}',
       );
 }
 
