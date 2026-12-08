@@ -159,6 +159,9 @@ class _DramaPlayerPageState extends State<DramaPlayerPage> {
           controller: _controller,
           fit: BoxFit.contain,
           fill: Colors.black,
+          // media_kit 默认会叠一层 AdaptiveVideoControls，和下面自绘的控制条重复。
+          // osc:false 只关 mpv 的 OSC，这层要在 Video  widget 上关。
+          controls: (_) => const SizedBox.shrink(),
         ),
       ),
     );
