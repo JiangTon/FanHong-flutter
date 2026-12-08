@@ -1,7 +1,7 @@
 name: fanhong
 description: "番红 · 阅读、离线下载与导出（跨平台桌面客户端）"
 publish_to: "none"
-version: 2.3.0+12
+version: 2.4.0+13
 
 environment:
   sdk: ^3.9.0
@@ -25,6 +25,10 @@ dependencies:
   window_manager: ^0.4.3
   # 听书：番茄服务端合成的音频，桌面三端都支持
   audioplayers: ^6.1.0
+  # 短剧播放：内置 libmpv，不跳浏览器
+  media_kit: ^1.2.6
+  media_kit_video: ^2.0.1
+  media_kit_libs_windows_video: ^1.0.11
 
   # 导出 / 导入 EPUB
   archive: ^3.6.1

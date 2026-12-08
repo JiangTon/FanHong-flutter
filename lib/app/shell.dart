@@ -15,6 +15,7 @@ import '../data/sources/fanqie/account_api.dart';
 import '../features/about/about_dialog.dart';
 import '../features/bookshelf/bookshelf_page.dart';
 import '../features/discover/discover_page.dart';
+import '../features/drama/drama_page.dart';
 import '../features/downloads/downloads_page.dart';
 import '../features/login/login_dialog.dart';
 import '../features/search/search_page.dart';
@@ -36,6 +37,7 @@ class _ShellPageState extends State<ShellPage> {
 
   static const _items = [
     (icon: Icons.explore_outlined, activeIcon: Icons.explore, label: '发现'),
+    (icon: Icons.movie_outlined, activeIcon: Icons.movie, label: '短剧'),
     (icon: Icons.search, activeIcon: Icons.search, label: '搜索'),
     (icon: Icons.menu_book_outlined, activeIcon: Icons.menu_book, label: '书架'),
     (icon: Icons.download_outlined, activeIcon: Icons.download, label: '下载'),
@@ -47,7 +49,7 @@ class _ShellPageState extends State<ShellPage> {
     final hk = HardwareKeyboard.instance;
     final mod = hk.isControlPressed || hk.isMetaPressed;
     if (mod && e.logicalKey == LogicalKeyboardKey.keyK) {
-      shellTab.value = 1;
+      shellTab.value = ShellTabs.search;
       return true;
     }
     return false;
@@ -100,6 +102,7 @@ class _ShellPageState extends State<ShellPage> {
                       index: _index,
                       children: const [
                         DiscoverPage(),
+                        DramaPage(),
                         SearchPage(),
                         BookshelfPage(),
                         DownloadsPage(),
@@ -211,8 +214,8 @@ class _SidebarState extends State<_Sidebar> {
                         activeIcon: _ShellPageState._items[i].activeIcon,
                         label: _ShellPageState._items[i].label,
                         active: widget.index == i,
-                        // 数量角标属于书架（索引 2），不是下载
-                        badge: i == 2 ? widget.shelfCount : null,
+                        // 按 label 匹配，增删页签也不会错位
+                        badge: _ShellPageState._items[i].label == '书架' ? widget.shelfCount : null,
                         onTap: () => widget.onSelect(i),
                       ),
                   ],

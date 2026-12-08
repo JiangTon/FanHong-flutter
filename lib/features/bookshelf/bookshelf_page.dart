@@ -203,7 +203,7 @@ class _BookshelfPageState extends State<BookshelfPage> with AutomaticKeepAliveCl
           return EmptyState(
             title: '书架空空如也',
             description: '去发现或搜索页面添加喜欢的书籍，\n也可以在「下载」页导入本地 TXT / EPUB',
-            action: AppButton(label: '去发现好书', kind: AppButtonKind.primary, onPressed: () => shellTab.value = 0),
+            action: AppButton(label: '去发现好书', kind: AppButtonKind.primary, onPressed: () => shellTab.value = ShellTabs.discover),
           );
         }
         final resume = _resumeItem(shelf.items);

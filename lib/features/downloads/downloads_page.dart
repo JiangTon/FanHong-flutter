@@ -144,7 +144,7 @@ class _DownloadsPageState extends State<DownloadsPage> with AutomaticKeepAliveCl
         title: '还没有离线书籍',
         description: '在书籍详情页点「下载离线」，整本正文会存到本地，断网也能读。\n下载在后台进行，切换页面不会中断。',
         icon: Icons.download_outlined,
-        action: AppButton(label: '去发现好书', kind: AppButtonKind.primary, onPressed: () => shellTab.value = 0),
+        action: AppButton(label: '去发现好书', kind: AppButtonKind.primary, onPressed: () => shellTab.value = ShellTabs.discover),
       );
     }
     final total = offline.items.length;

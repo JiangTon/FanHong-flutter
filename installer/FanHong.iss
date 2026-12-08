@@ -15,7 +15,7 @@
 
 #define MyAppName      "番红"
 #define MyAppExeName   "fanhong.exe"
-#define MyAppVersion   "2.3.0"
+#define MyAppVersion   "2.4.0"
 #define MyAppPublisher "com.fanqie"
 #define MyAppURL       "https://github.com/"
 #define MyAppId        "{{8F3C2A1D-5E7B-4A9C-B2D1-6F8E0A3C7B45}}"

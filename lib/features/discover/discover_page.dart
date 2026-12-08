@@ -141,7 +141,7 @@ class _DiscoverPageState extends State<DiscoverPage> with AutomaticKeepAliveClie
       children: [
         PageHeader(
           title: '发现',
-          trailing: _SearchHint(onTap: () => shellTab.value = 1),
+          trailing: _SearchHint(onTap: () => shellTab.value = ShellTabs.search),
         ),
         if (isCategoryTab)
           const Expanded(child: _CategoryBrowser())

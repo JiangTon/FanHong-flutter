@@ -37,14 +37,19 @@ void main() {
     await OfflineRepository.instance.refresh();
   });
 
-  testWidgets('主界面：侧栏、发现页与四个页签都能渲染', (tester) async {
+  testWidgets('主界面：侧栏、发现页与五个页签都能渲染', (tester) async {
     await boot(tester);
 
     expect(find.text('番红'), findsOneWidget);
     expect(find.text('发现'), findsWidgets);
     expect(find.text('榜单'), findsOneWidget);
+    expect(find.text('短剧'), findsWidgets);
     expect(find.text('书架'), findsOneWidget);
     expect(find.text('下载'), findsOneWidget);
+
+    // 短剧页：切过去能渲染标题（网络请求失败也不影响骨架/标题）
+    await tester.tap(find.text('短剧').first);
+    await waitFor(tester, find.text('短剧'));
 
     // 搜索页
     await tester.tap(find.text('搜索').first);

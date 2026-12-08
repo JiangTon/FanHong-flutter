@@ -9,9 +9,18 @@ import '../features/reader/reader_page.dart';
 
 final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>();
 
-/// 外壳当前选中的导航项（0 发现 / 1 搜索 / 2 书架 / 3 下载）。
-/// 页面里想跳到另一个 tab 时改这个值就行，不用把回调一层层往下传。
-final ValueNotifier<int> shellTab = ValueNotifier<int>(0);
+/// 外壳页签索引。增删页签只改这里，别在各处硬编码数字——
+/// 之前角标错位、Ctrl+K 跳错 tab 都是硬编码索引导致的。
+class ShellTabs {
+  static const int discover = 0;
+  static const int drama = 1;
+  static const int search = 2;
+  static const int bookshelf = 3;
+  static const int downloads = 4;
+}
+
+/// 外壳当前选中的导航项。页面想跳到另一个 tab 时改这个值，不用把回调一层层往下传。
+final ValueNotifier<int> shellTab = ValueNotifier<int>(ShellTabs.discover);
 
 
 NavigatorState? get _nav => rootNavigatorKey.currentState;
