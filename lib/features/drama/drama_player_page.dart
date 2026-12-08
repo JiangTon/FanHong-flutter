@@ -208,6 +208,8 @@ class _DramaPlayerPageState extends State<DramaPlayerPage> {
                       ],
                     ),
                   ),
+                  // 右上角关闭：关掉播放器回到详情页（栈里播放器是详情页 push 上来的）
+                  _circleBtn(Icons.close, () => Navigator.of(context).maybePop()),
                 ],
               ),
             ),

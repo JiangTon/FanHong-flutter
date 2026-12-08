@@ -7,10 +7,10 @@ library;
 const String appName = '番红';
 
 /// 对外版本号
-const String appVersion = '2.4.1';
+const String appVersion = '2.4.2';
 
 /// 构建号（pubspec 里 `+` 后面那个）
-const String appBuildNumber = '14';
+const String appBuildNumber = '15';
 
 /// 界面上的短标签
 const String appVersionLabel = 'v$appVersion';
