@@ -4,7 +4,10 @@
 /// - 推荐页走官网分类 SSR，四个榜单走官网榜单页；
 /// - 搜索框 / 题材词走官网搜索 API；
 /// - 详情与分集 vid 来自官网详情 SSR；
-/// - 播放地址来自官网网页播放通道，用系统浏览器打开。
+/// - 播放地址来自官网网页播放通道，用系统播放器播放。
+///
+/// 版式照规范走：频道切换与题材词分两排（频道是「去哪看」，题材是「搜什么」），
+/// 竖版封面 9:16，鼠标悬停压暗出播放钮。
 library;
 
 import 'package:flutter/material.dart';
@@ -191,6 +194,7 @@ class _DramaPageState extends State<DramaPage> with AutomaticKeepAliveClientMixi
       children: [
         PageHeader(
           title: '短剧',
+          subtitle: _searched ? '搜索「$_keyword」' : '红果短剧 · 官方榜单与分类',
           trailing: _DramaSearchBox(
             controller: _controller,
             focus: _focus,
@@ -201,6 +205,7 @@ class _DramaPageState extends State<DramaPage> with AutomaticKeepAliveClientMixi
             },
           ),
         ),
+        // 频道：去哪看
         Wrap(
           spacing: 7,
           runSpacing: 8,
@@ -209,24 +214,41 @@ class _DramaPageState extends State<DramaPage> with AutomaticKeepAliveClientMixi
               PillTab(
                 label: _Channel.all[i].label,
                 active: !_searched && _channel == i,
+                accentActive: true,
                 onTap: () {
                   if (_channel == i && !_searched) return;
                   setState(() => _channel = i);
                   _loadChannel();
                 },
               ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        // 题材：搜什么
+        Wrap(
+          spacing: 7,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text('题材', style: eyebrowStyle(c.textTertiary)),
             for (final t in _topics)
               PillTab(
                 label: t,
                 active: _searched && _keyword == t,
                 onTap: () => _search(t),
               ),
+            if (_searched)
+              GestureDetector(
+                onTap: () {
+                  _controller.clear();
+                  _loadChannel();
+                },
+                child: Text('清除搜索', style: uiStyle(size: 11, color: c.accent)),
+              ),
           ],
         ),
         SectionHeader(
-          title: _searched
-              ? '搜索结果'
-              : (channel.rankId == null ? '正在热播' : channel.label),
+          title: _searched ? '搜索结果' : (channel.rankId == null ? '正在热播' : channel.label),
           padding: const EdgeInsets.only(top: 20, bottom: 12),
           trailing: _pager(c),
         ),
@@ -237,7 +259,7 @@ class _DramaPageState extends State<DramaPage> with AutomaticKeepAliveClientMixi
 
   Widget? _pager(AppColors c) {
     if (_totalPages <= 1) {
-      return _list.isEmpty ? null : Text('${_list.length} 部', style: uiStyle(size: 11, color: c.textTertiary));
+      return _list.isEmpty ? null : Text('${_list.length} 部', style: monoStyle(size: 11, color: c.textTertiary));
     }
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -247,7 +269,10 @@ class _DramaPageState extends State<DramaPage> with AutomaticKeepAliveClientMixi
           tooltip: '上一页',
           onPressed: _page > 1 ? () => _goPage(_page - 1) : null,
         ),
-        Text('$_page / $_totalPages', style: monoStyle(size: 11, color: c.textSecondary)),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Text('$_page / $_totalPages', style: monoStyle(size: 11, color: c.textSecondary)),
+        ),
         IconAction(
           icon: Icons.chevron_right,
           tooltip: '下一页',
@@ -262,8 +287,8 @@ class _DramaPageState extends State<DramaPage> with AutomaticKeepAliveClientMixi
       return GridView.builder(
         padding: const EdgeInsets.only(bottom: 24),
         gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-          maxCrossAxisExtent: 156,
-          mainAxisSpacing: 18,
+          maxCrossAxisExtent: 158,
+          mainAxisSpacing: 20,
           crossAxisSpacing: 16,
           childAspectRatio: 0.46,
         ),
@@ -275,6 +300,7 @@ class _DramaPageState extends State<DramaPage> with AutomaticKeepAliveClientMixi
       return EmptyState(
         title: '短剧没加载出来',
         description: _error,
+        icon: Icons.movie_outlined,
         action: AppButton(label: '重试', onPressed: _searched ? () => _search() : () => _loadChannel(refresh: true)),
       );
     }
@@ -288,8 +314,8 @@ class _DramaPageState extends State<DramaPage> with AutomaticKeepAliveClientMixi
     return GridView.builder(
       padding: const EdgeInsets.only(bottom: 24),
       gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-        maxCrossAxisExtent: 156,
-        mainAxisSpacing: 18,
+        maxCrossAxisExtent: 158,
+        mainAxisSpacing: 20,
         crossAxisSpacing: 16,
         childAspectRatio: 0.46,
       ),
@@ -320,15 +346,14 @@ class _DramaSearchBox extends StatelessWidget {
     final c = context.colors;
     final active = focus.hasFocus;
     return AnimatedContainer(
-      duration: const Duration(milliseconds: 150),
+      duration: const Duration(milliseconds: 140),
       height: 34,
-      width: 244,
+      width: 240,
       padding: const EdgeInsets.symmetric(horizontal: 11),
       decoration: BoxDecoration(
-        color: c.bgCard,
-        borderRadius: BorderRadius.circular(10),
+        color: active ? c.bgCard : Colors.transparent,
+        borderRadius: BorderRadius.circular(Radiuses.md),
         border: Border.all(color: active ? c.accent : c.border),
-        boxShadow: c.shadowSm,
       ),
       child: Row(
         children: [
@@ -392,13 +417,8 @@ class _DramaCardState extends State<_DramaCard> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 160),
-              transform: Matrix4.translationValues(0, _hover ? -3 : 0, 0),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(Radiuses.sm),
-                boxShadow: _hover ? c.shadowMd : c.coverShadow,
-              ),
+            CoverFrame(
+              hover: _hover,
               child: Stack(
                 children: [
                   AspectRatio(
@@ -407,19 +427,19 @@ class _DramaCardState extends State<_DramaCard> {
                   ),
                   // 悬停时压一层暗幕 + 播放圆钮
                   AnimatedOpacity(
-                    duration: const Duration(milliseconds: 160),
+                    duration: const Duration(milliseconds: 150),
                     opacity: _hover ? 1 : 0,
                     child: Container(
                       decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.28),
-                        borderRadius: BorderRadius.circular(Radiuses.sm),
+                        color: Colors.black.withValues(alpha: 0.3),
+                        borderRadius: BorderRadius.circular(Radiuses.cover),
                       ),
                       alignment: Alignment.center,
                       child: Container(
                         width: 38,
                         height: 38,
-                        decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.92), shape: BoxShape.circle),
-                        child: const Icon(Icons.play_arrow_rounded, size: 24, color: Color(0xFF2E2A20)),
+                        decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.94), shape: BoxShape.circle),
+                        child: const Icon(Icons.play_arrow_rounded, size: 23, color: Color(0xFF141413)),
                       ),
                     ),
                   ),
@@ -432,9 +452,9 @@ class _DramaCardState extends State<_DramaCard> {
                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                         decoration: BoxDecoration(
                           color: c.accent,
-                          borderRadius: BorderRadius.circular(5),
+                          borderRadius: BorderRadius.circular(Radiuses.xs),
                         ),
-                        child: Text('${d.rank}', style: monoStyle(size: 10, color: c.onAccent, weight: FontWeight.w600)),
+                        child: Text('${d.rank}', style: monoStyle(size: 10, color: c.onAccent, weight: FontWeight.w700)),
                       ),
                     ),
                   // 评分
@@ -446,7 +466,7 @@ class _DramaCardState extends State<_DramaCard> {
                         padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
                         decoration: BoxDecoration(
                           color: Colors.black.withValues(alpha: 0.62),
-                          borderRadius: BorderRadius.circular(5),
+                          borderRadius: BorderRadius.circular(Radiuses.xs),
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
@@ -466,7 +486,7 @@ class _DramaCardState extends State<_DramaCard> {
                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                         decoration: BoxDecoration(
                           color: Colors.black.withValues(alpha: 0.62),
-                          borderRadius: BorderRadius.circular(5),
+                          borderRadius: BorderRadius.circular(Radiuses.xs),
                         ),
                         child: Text('全 ${d.episodeCount} 集', style: uiStyle(size: 9.5, color: Colors.white)),
                       ),
@@ -474,14 +494,14 @@ class _DramaCardState extends State<_DramaCard> {
                 ],
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 9),
             Text(
               d.title,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: uiStyle(
                 size: 12,
-                height: 1.4,
+                height: 1.42,
                 color: _hover ? c.accent : c.textPrimary,
                 weight: FontWeight.w500,
               ),
@@ -506,7 +526,7 @@ class _DramaCardSkeleton extends StatelessWidget {
         children: [
           AspectRatio(
             aspectRatio: 9 / 16,
-            child: Skeleton(width: double.infinity, height: double.infinity),
+            child: Skeleton(width: double.infinity, height: double.infinity, radius: Radiuses.cover),
           ),
           SizedBox(height: 8),
           Skeleton(width: double.infinity, height: 11, radius: 3),

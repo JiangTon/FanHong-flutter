@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import '../../app/navigation.dart';
 import '../../data/sources/fanqie/account_api.dart';
 import '../../ui/theme/app_theme.dart';
+import '../../ui/theme/tokens.dart';
 import '../../ui/widgets/common.dart';
 
 Future<void> showLoginDialog(BuildContext context) async {
@@ -129,23 +130,23 @@ class _LoginDialogState extends State<_LoginDialog> {
     final c = context.colors;
     final expired = _status == 'expired';
     return Dialog(
-      backgroundColor: c.bgCard,
+      backgroundColor: c.bgPrimary,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(Radiuses.xl),
         side: BorderSide(color: c.border),
       ),
       child: SizedBox(
-        width: 380,
+        width: 372,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(28, 26, 28, 24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text('登录番茄账号', style: serifStyle(size: 19, weight: FontWeight.w600, color: c.textPrimary)),
+              Text('登录番茄账号', style: serifStyle(size: 20, weight: FontWeight.w600, color: c.textPrimary, letterSpacing: -0.3)),
               const SizedBox(height: 6),
               Text(
-                '登录后同步云书架、阅读历史与进度，也能发段评',
-                style: TextStyle(fontSize: 11.5, color: c.textSecondary),
+                '登录后同步云书架、阅读历史与进度',
+                style: uiStyle(size: 11.5, color: c.textTertiary),
               ),
               const SizedBox(height: 20),
               Container(
@@ -153,9 +154,8 @@ class _LoginDialogState extends State<_LoginDialog> {
                 height: 196,
                 decoration: BoxDecoration(
                   color: Colors.white,
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(Radiuses.lg),
                   border: Border.all(color: c.border),
-                  boxShadow: c.shadowSm,
                 ),
                 clipBehavior: Clip.antiAlias,
                 child: _loading
@@ -175,12 +175,12 @@ class _LoginDialogState extends State<_LoginDialog> {
               Text(
                 _hint,
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12, color: _status == 'error' ? c.danger : c.textSecondary),
+                style: uiStyle(size: 12, color: _status == 'error' ? c.danger : c.textSecondary),
               ),
               if (_secondsLeft > 0 && _status != 'expired')
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
-                  child: Text('${_secondsLeft}s 后失效', style: TextStyle(fontSize: 10.5, color: c.textSecondary.withValues(alpha: 0.75))),
+                  child: Text('${_secondsLeft}s 后失效', style: monoStyle(size: 10.5, color: c.textTertiary)),
                 ),
               const SizedBox(height: 18),
               Row(
@@ -191,10 +191,10 @@ class _LoginDialogState extends State<_LoginDialog> {
                   AppButton(label: '关闭', dense: true, kind: AppButtonKind.ghost, onPressed: () => Navigator.of(context).pop()),
                 ],
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
               Text(
                 '本应用不保存你的密码，只保存登录 Cookie',
-                style: TextStyle(fontSize: 10, color: c.textSecondary.withValues(alpha: 0.7)),
+                style: uiStyle(size: 10, color: c.textTertiary),
               ),
             ],
           ),

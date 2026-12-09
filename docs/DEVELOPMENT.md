@@ -31,7 +31,7 @@ flutter build windows --release   # build/windows/x64/runner/Release/
 ## 2. 跑测试
 
 ```bash
-flutter test                 # 28 项，纯离线，不联网
+flutter test                 # 62 项，纯离线，不联网
 ```
 
 联网的检查默认跳过，需要手动开：
@@ -144,6 +144,20 @@ ui/widgets/common.dart  AppButton / IconButton / BookCover / BookCard / RankBook
 - **页面骨架**：`PageHeader`（衬线标题 + 弱说明 + 右侧操作）→ 内容。滚动内容用 `CustomScrollView` + Sliver，骨架屏放 `SliverToBoxAdapter`（不要塞进 `SliverFillRemaining`，它会查子组件的 intrinsic 高度，`LayoutBuilder` 会直接抛异常）。
 - **封面兜底**：没有网图时按书名哈希取 10 套渐变之一，把书名与作者印在封面上；左上角压了排名角标时传 `contentTopInset` 让文字避开。
 - **阅读器浮层**：顶栏 / 底栏用 `_Glass`（BackdropFilter + 半透明底色），不要在正文上加不透明条。
+- **整页路由要自带窗口拖动区**：应用是 `titleBarStyle: hidden` 的无边框窗口，拖动 / 最小化 / 关闭全靠页面自己画。主界面（`app/shell.dart`）顶部有一条 32px 拖动热区 + `WindowButtons`，但 `Navigator.push` 推上来的整页会把它整个盖住。**每个新整页都要在顶部补一条**：
+
+  ```dart
+  Positioned(
+    top: 0, left: 0, right: 112, height: 32,
+    child: GestureDetector(
+      behavior: HitTestBehavior.translucent, // 让下面的返回按钮照样能点
+      onPanStart: (_) => DesktopWindow.startDragging(),
+      onDoubleTap: DesktopWindow.toggleMaximize,
+    ),
+  )
+  ```
+
+  `right: 112` 是给窗口按钮或页面自己的操作（如短剧详情的「复制编号」）留位置。目前补过的整页：阅读页、书籍详情、短剧详情、短剧播放器。弹窗（设置 / 登录 / 关于 / 命令面板）被模态遮罩盖住，仍然拖不动窗口，属于已知限制。
 
 写测试时可以照 `test/pages_layout_test.dart` 的写法：固定 `view.physicalSize`，pump 目标页，最后 `expect(tester.takeException(), isNull)`，溢出会直接变成异常。
 
@@ -206,7 +220,7 @@ del "%APPDATA%\com.fanqie\fanhong\location.json"
 1. **合并两个项目**：以 `fanqie-desktop` 的界面与交互为骨架，把它的 Rust 接口层（设备注册、密钥交换、签名、正文解密）移植成 Dart；用 `Fanqie-novel-Downloader` 的产品形态（整本离线、TXT/EPUB 导出、本地导入、备份）补齐能力。
 2. **先密码学、后界面**：先让 `x-argus` / `x-ladon` 与 Rust 实现逐字节对齐，再往上搭数据层。顺序反了会陷入「界面很好但取不到内容」。
 3. **数据层**：正文解析 → 内存 + 磁盘缓存 → 请求优先级队列 → 离线包 → 导出 / 导入 / 备份。
-4. **界面**：外壳（无边框窗口、自绘按钮）、发现、搜索、书架、详情、阅读器（续读流 / 翻页 / 目录 / Aa）、摸鱼浮层、下载中心。
+4. **界面**：外壳（无边框窗口、自绘按钮）、发现、搜索、书架、详情、阅读器（续读流 / 翻页 / 目录 / Aa）、下载中心。
 5. **发现页改版**：接 `fanqie-assistant` 暴露的 App 接口，从「11 个平铺榜单」改成「4 个一级榜 + 二级分类」；顺手挖出 `creationStatus` 语义反了这个 bug。
 6. **短剧**：搜索 tab、详情、剧集目录、单集视频模型。播放地址确认拿不到，止步于信息层（原因见 API-NOTES 7.5）。
 7. **数据目录可迁移**：`location.json` 记录落点，复制 → 校验 → 切换，失败不动原配置。
@@ -237,6 +251,14 @@ del "%APPDATA%\com.fanqie\fanhong\location.json"
 16. **移除短剧功能（v2.0.0）**：决定专注小说，短剧整体删除——`features/drama/`、data 层
     `drama` / `hongguo` 系列、shell 的短剧 tab、相关测试与依赖（media_kit 三个包，连带 13 个
     传递依赖一并清掉）。接口调研存档保留在 API-NOTES §7 / §11，以后重启短剧功能时先看那里。
+17. **移除摸鱼浮层（2026-12-09）**：摸鱼和阅读器各有一套滚动与进度逻辑，摸鱼这边从来不写
+    进度，读过的位置退出就丢。与其在两处维护同一套逻辑，不如只留阅读器——删除
+    `features/moyu/`、`navigation.openMoyu`、阅读页工具条上的「摸鱼」按钮，以及只为它存在的
+    `DesktopWindow.startResizingBottomRight` / `setAlwaysOnTop`。
+18. **短剧回归（v2.2 ~ v2.4）**：v2.0 删掉的短剧又接了回来，但换了数据通道——不再碰番茄
+    App 的播放签名（那条路拿不到地址），改走红果官网 SSR + 网页播放通道，拿到明文 MP4 交给
+    media_kit。落地顺序：M1 数据层（`hongguo_web_api.dart` / `hongguo_repository.dart`）→
+    M2-M4 页签、详情、内置播放。原 `drama_api.dart` / `drama_repository.dart` 保留但没接 UI。
 
 ## 6. 已修问题清单（按调试顺序）
 
@@ -265,6 +287,10 @@ del "%APPDATA%\com.fanqie\fanhong\location.json"
 | 19 | 拿到音源却播不出 | 音源是 CENC 加密的 Opus-in-MP4（`enca` + `senc`），系统播放器不认识 | 解 spade 密钥 → 按样本表做 AES-CTR 就地把样本解回明文，加密盒子改名 `free`（`data/services/cenc.dart`） |
 | 20 | 短剧页永远停在骨架屏（请求既不返回也不报错） | `HongguoRepository._loadPage` 用 `whenComplete` 做请求去重，派生出的 Future 自锁 | 去掉 `_inflight` 去重，直接 `await loader()`；全链路从卡死变成 68ms |
 | 21 | 页面层加 `.timeout()` 兜底后 widget 测试报 `A Timer is still pending` | `.timeout()` 创建的 Timer 在假时钟下不会自行取消 | 撤销页面层 timeout，改在数据层 `HttpReq` 设置超时 |
+| 22 | 阅读进度不记录，每次打开都从第一章开始 | 三处叠加：①`savePosition` 写成 `!=` + `\|\|`，首次阅读章号为空时直接 return，章内位置从没落过盘；②`_updateShelfProgress` 只在滚动跨章时调用，目录跳章 / 详情页开某章 / 翻页模式都不写章号；③详情页「开始阅读」写死 `_chapters.first.id` | 条件改 `==` + `&&` 并顺手补 `lastReadChapterId`；`_openChapter` 主动记一次；详情页按 `lastReadChapterId` 续读（有进度时按钮变「继续阅读」）；`dispose` 前 flush 未到点的保存，正文未加载 / 比例不可信时不覆盖已存位置 |
+| 23 | 恢复位置不准；进去不动就退出，下次回到章首 | ①恢复用 `maxScrollExtent × (段号/段数)`，段高不等、底部 padding 又算进滚动范围，越靠后偏得越多；②`_openChapter` 先 `jumpTo(0)`，这一步被 `_track` 当成「读者在章首」并标记比例可信，退出时 flush 把 0 写回书架 | 恢复改成按段落 RenderBox 的 `getOffsetToReveal` 精确定位（对齐正文区上沿 96）；保存也改成「视口顶部那一段」的二分查找，不再靠比例换算；新增 `_restoring`，恢复期间的滚动不算读数、不写盘；`_lastPara` 兜底 dispose 时控件已拆、量不到位置的情况 |
+| 24 | 阅读页的目录 / 书签点不动 | 「点空白处收起抽屉」的 `Positioned.fill` 遮罩在 Stack 里排在抽屉**之后**（后画的在上面），整块盖住抽屉，把章节行、书签的点击全吃了 | 把遮罩挪到抽屉**前面**；顺便给书签跳转的 `firstWhere` 加 `indexWhere` 兜底（章节不在目录里时会抛） |
+| 25 | 书籍详情 / 短剧详情 / 短剧播放页拖不动窗口，也没有最小化关闭按钮 | 应用是无边框窗口（`titleBarStyle: hidden`），拖动热区只有主界面有；这几个页面都是 `Navigator.push` 推上来的整页，把主界面盖住了 | 每个整页顶部补 32px 拖动热区（`HitTestBehavior.translucent`，不影响下面的返回按钮），书籍详情再补一组 `WindowButtons`；约定写进 §3.1，新加整页照抄 |
 
 ---
 
@@ -272,12 +298,12 @@ del "%APPDATA%\com.fanqie\fanhong\location.json"
 
 按「值不值得做」排：
 
-1. **短剧**：短剧功能已移除（2026-12-03），接口调研存档保留在 API-NOTES §7 / §11。
-2. **听书**：番茄的音频接口（音色、时间轴）未接；TTS 也未做。
-3. **段评**：读接口（段落评论数、列表、回复）已在 `app_api.dart` 实现，界面没接。
-4. **漫剧**：`tab_type=19` 的卡片还没解析。
-5. **多语言**：目前只有中文，下载器支持中/英/俄。
-6. **摸鱼独立小窗**：现在是同窗口浮层（原生透明小窗需要多窗口插件）。
+1. **短剧**：已接回（v2.2 ~ v2.4），数据与播放走红果官网；播放地址约 6 分钟有效，过期重进播放页。番茄 App 侧的播放签名仍拿不到，见 API-NOTES §7 / §11。
+2. **弹窗拖动**：设置 / 登录 / 关于 / 命令面板打开时，模态遮罩盖住了窗口拖动热区，拖不动窗口（关掉弹窗即可）。
+3. **听书**：番茄的音频接口（音色、时间轴）未接；TTS 也未做。
+4. **段评**：读接口（段落评论数、列表、回复）已在 `app_api.dart` 实现，界面没接。
+5. **漫剧**：`tab_type=19` 的卡片还没解析。
+6. **多语言**：目前只有中文，下载器支持中/英/俄。
 
 ---
 

@@ -186,8 +186,12 @@ class BookshelfRepository extends ChangeNotifier {
   Future<void> savePosition(String bookId, String chapterId, int paraIndex) async {
     final item = itemOf(bookId);
     if (item == null) return;
-    if (item.lastReadChapterId != chapterId || item.lastReadParaIndex == paraIndex) return;
-    item.lastReadParaIndex = paraIndex;
+    // 只有「同一章 + 同一段」才跳过；章号还没记过（首次阅读）时也要写，
+    // 否则 lastReadChapterId 永远为空，下次打开只能回到第一章。
+    if (item.lastReadChapterId == chapterId && item.lastReadParaIndex == paraIndex) return;
+    item
+      ..lastReadChapterId = chapterId
+      ..lastReadParaIndex = paraIndex;
     item.updatedAt = DateTime.now().toUtc().toIso8601String();
     await _persist();
   }

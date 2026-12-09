@@ -1,4 +1,4 @@
-/// 阅读页：连续章节流、翻页模式、目录与书签、Aa 设置、摸鱼与全屏。
+/// 阅读页：连续章节流、翻页模式、目录与书签、Aa 设置与全屏。
 library;
 
 import 'dart:async';
@@ -8,6 +8,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../core/desktop_window.dart';
@@ -63,6 +64,17 @@ class _ReaderPageState extends State<ReaderPage> {
   bool _appending = false;
 
   double _ratio = 0;
+  /// 当前章的比例是否可信：正文没加载完、位置还没恢复时不能拿 0 去覆盖已存位置
+  bool _ratioValid = false;
+
+  /// 正在按书架里的记录定位：这期间任何滚动（包括 jumpTo(0)）都不算读数
+  bool _restoring = false;
+
+  /// 正文区的上边距：段落在视口里「算作顶部」的 y 坐标（顶部工具条下方）
+  static const double _contentTopInset = 96;
+
+  /// 最近一次算出的段号：dispose 时控件已经拆掉、量不到位置，用它兜底
+  int? _lastPara;
   /// 章内进度用独立的 ValueNotifier：滚动时只刷新右下角那行小字，
   /// 不重建整页正文（长章节重建一次要重新排版几百段）
   final ValueNotifier<double> _ratioNotifier = ValueNotifier<double>(0);
@@ -92,7 +104,11 @@ class _ReaderPageState extends State<ReaderPage> {
   bool _autoScrolling = false;
 
   SettingsRepository get _settings => context.read<SettingsRepository>();
-  BookshelfRepository get _shelf => context.read<BookshelfRepository>();
+
+  /// 缓存一份仓库引用：dispose 时 context 已失效，不能再 context.read，
+  /// 但退出前要把最后一次位置落盘。
+  BookshelfRepository? _shelfCache;
+  BookshelfRepository get _shelf => _shelfCache ??= context.read<BookshelfRepository>();
 
   bool get _isComic => _segments.any((s) => s.images.isNotEmpty);
   bool get _paged => _settings.reader.readingMode == ReadingMode.page && !_isComic;
@@ -111,7 +127,8 @@ class _ReaderPageState extends State<ReaderPage> {
 
   @override
   void dispose() {
-    _saveTimer?.cancel();
+    // 关页面前把最后 700ms 内还没落盘的位置写掉，否则退出即丢
+    _flushPosition();
     _ratioNotifier.dispose();
     _listenIndex.dispose();
     _scroll.dispose();
@@ -155,12 +172,20 @@ class _ReaderPageState extends State<ReaderPage> {
     if (index < 0 || index >= _chapters.length) return;
     final chapter = _chapters[index];
     final seg = _Segment(chapter);
+    // 这一章记着上次读到的段：先别回章首，等正文到了直接定位过去。
+    // 否则 jumpTo(0) 会被 _track 当成「读者在章首」，退出时把 0 写回书架。
+    final saved = _shelf.itemOf(widget.bookId);
+    final resumePara = (saved != null && saved.lastReadChapterId == chapter.id) ? (saved.lastReadParaIndex ?? 0) : 0;
+    final willRestore = resumePara > 0;
     setState(() {
       _segments
         ..clear()
         ..add(seg);
       _current = index;
       _ratio = 0;
+      _ratioValid = false;
+      _restoring = willRestore;
+      _lastPara = null;
       _ratioNotifier.value = 0;
       _restored = false;
       _listenIndex.value = null;
@@ -170,9 +195,12 @@ class _ReaderPageState extends State<ReaderPage> {
       _pageSig = null;
     });
     _loadSegment(seg);
-    // 回到章首
-    if (_scroll.hasClients) _scroll.jumpTo(0);
-    if (_page.hasClients) {
+    // 目录跳章、详情页直接开某章、听书跟读换章都不会经过滚动，
+    // 这里主动记一次，否则章号只有「滚动跨章」时才写，等于没记。
+    _updateShelfProgress();
+    // 回到章首（有进度要恢复时交给 _restorePosition 定位）
+    if (!willRestore && _scroll.hasClients) _scroll.jumpTo(0);
+    if (!willRestore && _page.hasClients) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && _page.hasClients) _page.jumpToPage(0);
       });
@@ -201,26 +229,57 @@ class _ReaderPageState extends State<ReaderPage> {
     } catch (e) {
       if (!mounted) return;
       setState(() => seg.error = '$e'.replaceFirst('HttpError: ', ''));
+      // 正文没取到，恢复也就无从谈起，别让「恢复中」一直挂着挡住进度保存
+      _restoring = false;
     }
   }
 
-  /// 书架里记着上次的章内位置时跳回去（按段落比例估算）
+  /// 书架里记着上次的章内位置时跳回去。
+  ///
+  /// 按段落本身的渲染位置定位（不是 maxScrollExtent × 比例）：段落高度不等，
+  /// 比例换算会差好几行；而且底部 padding 也算进了滚动范围，越靠后偏得越多。
   void _restorePosition(_Segment seg) {
     final item = _shelf.itemOf(widget.bookId);
-    if (item == null || item.lastReadChapterId != seg.chapter.id || item.lastReadParaIndex == null) return;
+    final para = item?.lastReadParaIndex;
+    if (item == null || item.lastReadChapterId != seg.chapter.id || para == null || para <= 0) {
+      _restoring = false;
+      return;
+    }
     final total = splitParagraphs(seg.content).length;
-    if (total <= 1 || item.lastReadParaIndex! <= 0) return;
-    final ratio = (item.lastReadParaIndex! / total).clamp(0.0, 1.0);
+    if (total <= 1) {
+      _restoring = false;
+      return;
+    }
+    final ratio = (para / total).clamp(0.0, 1.0);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (_paged) {
         final target = (ratio * _pages.length).floor().clamp(0, math.max(0, _pages.length - 1)).toInt();
         if (_page.hasClients) _page.jumpToPage(target);
+        _pageIndex = target;
       } else if (_scroll.hasClients) {
+        final keys = _paraKeys[seg.chapter.id];
+        final key = (keys != null && para < keys.length) ? keys[para] : null;
+        final box = key?.currentContext?.findRenderObject();
         final max = _scroll.position.maxScrollExtent;
-        _scroll.jumpTo(max * ratio);
+        if (box is RenderBox) {
+          // 把这一段顶到正文区上沿：先算出「贴视口顶」需要的偏移，再往下让 96
+          try {
+            final reveal = RenderAbstractViewport.of(box).getOffsetToReveal(box, 0.0).offset;
+            _scroll.jumpTo((reveal - _contentTopInset).clamp(0.0, max));
+          } catch (_) {
+            _scroll.jumpTo((max * ratio).clamp(0.0, max));
+          }
+        } else {
+          _scroll.jumpTo((max * ratio).clamp(0.0, max));
+        }
       }
+      _ratio = ratio;
+      _ratioNotifier.value = ratio;
+      _lastPara = para;
+      _ratioValid = true;
       _restored = true;
+      _restoring = false;
     });
   }
 
@@ -265,6 +324,8 @@ class _ReaderPageState extends State<ReaderPage> {
         final ratio = box.size.height <= 0 ? 0.0 : ((viewportTop - top) / box.size.height).clamp(0.0, 1.0);
         final index = _chapters.indexWhere((c) => c.id == _segments[i].chapter.id);
         if (index >= 0) {
+          // 恢复定位过程中（jumpTo(0)、jumpTo(段落)）的滚动不算读者读数
+          if (!_restoring) _ratioValid = true;
           if (index != _current) {
             setState(() {
               _current = index;
@@ -292,13 +353,66 @@ class _ReaderPageState extends State<ReaderPage> {
     _saveTimer = Timer(const Duration(milliseconds: 700), _savePosition);
   }
 
-  void _savePosition() {
-    if (_chapters.isEmpty) return;
+  /// 视口顶部那一段的下标：按段落实际渲染位置算，比 ratio × 段数准
+  int _topParaIndex(_Segment seg) {
+    final total = splitParagraphs(seg.content).length;
+    final keys = _paraKeys[seg.chapter.id];
+    if (keys == null || keys.isEmpty) {
+      return total == 0 ? 0 : (_ratio * total).round().clamp(0, total - 1);
+    }
+    // 段落按文档顺序排列，位置单调递增，二分找第一个「底边越过正文区上沿」的；
+    // 都越过了（读到章末、下面是留白）就取最后一段
+    var lo = 0;
+    var hi = keys.length - 1;
+    var found = keys.length - 1;
+    var measured = false;
+    while (lo <= hi) {
+      final mid = (lo + hi) >> 1;
+      final box = keys[mid].currentContext?.findRenderObject();
+      if (box is! RenderBox) {
+        lo = mid + 1;
+        continue;
+      }
+      measured = true;
+      final top = box.localToGlobal(Offset.zero).dy;
+      if (top + box.size.height > _contentTopInset) {
+        found = mid;
+        hi = mid - 1;
+      } else {
+        lo = mid + 1;
+      }
+    }
+    // 控件已经拆掉（退出时 flush）一个都量不到：用上次算好的段号，别乱猜
+    if (!measured) return _lastPara ?? (total == 0 ? 0 : (_ratio * total).round().clamp(0, total - 1));
+    return found;
+  }
+
+  /// 当前章与章内段号；正文还没到就返回 null（此时不能写位置）
+  (String, int)? _currentPosition() {
+    if (_chapters.isEmpty || _current < 0 || _current >= _chapters.length) return null;
     final ch = _chapters[_current];
     final seg = _segments.firstWhere((s) => s.chapter.id == ch.id, orElse: () => _Segment(ch));
-    final total = seg.content.isEmpty ? 0 : splitParagraphs(seg.content).length;
-    final para = total == 0 ? 0 : (_ratio * total).round();
-    _shelf.savePosition(widget.bookId, ch.id, para);
+    if (seg.content.isEmpty) return null;
+    final total = splitParagraphs(seg.content).length;
+    if (total == 0) return (ch.id, 0);
+    final para = _topParaIndex(seg).clamp(0, total - 1);
+    _lastPara = para;
+    return (ch.id, para);
+  }
+
+  void _savePosition() {
+    final shelf = _shelfCache;
+    if (shelf == null || !_ratioValid || _restoring) return;
+    final pos = _currentPosition();
+    if (pos == null) return;
+    shelf.savePosition(widget.bookId, pos.$1, pos.$2);
+  }
+
+  /// 关页面前补一次保存：滚动后 700ms 内退出，计时器会被 dispose 掉
+  void _flushPosition() {
+    _saveTimer?.cancel();
+    _saveTimer = null;
+    _savePosition();
   }
 
   Future<void> _toggleBookmark() async {
@@ -306,7 +420,8 @@ class _ReaderPageState extends State<ReaderPage> {
     final ch = _chapters[_current];
     final seg = _segments.firstWhere((s) => s.chapter.id == ch.id, orElse: () => _Segment(ch));
     final paras = splitParagraphs(seg.content);
-    final para = paras.isEmpty ? 0 : (_ratio * paras.length).floor().clamp(0, paras.length - 1);
+    // 与进度用同一套「视口顶部那一段」的算法，书签才不会落到隔壁段
+    final para = paras.isEmpty ? 0 : _topParaIndex(seg).clamp(0, paras.length - 1);
     final exists = _bookmarks.any((b) => b.chapterId == ch.id && b.para == para);
     List<Bookmark> next;
     if (exists) {
@@ -351,6 +466,8 @@ class _ReaderPageState extends State<ReaderPage> {
         if (item != null) {
           item.lastReadParaIndex = para;
           _restored = false;
+          // 立刻落盘：万一恢复还没触发用户就关页面，位置也不会退回去
+          _shelf.savePosition(widget.bookId, chapter.id, para);
           final seg = _segments.isEmpty ? null : _segments.first;
           if (seg != null && seg.ready) _restorePosition(seg);
         }
@@ -646,13 +763,6 @@ class _ReaderPageState extends State<ReaderPage> {
                   onListen: _segments.isNotEmpty && _segments.first.ready
                       ? () => (_listenOpen ? _stopListen() : _startListen())
                       : null,
-                  onMoyu: _segments.isNotEmpty && _segments.first.ready
-                      ? () {
-                          _savePosition();
-                          final item = _shelf.itemOf(widget.bookId);
-                          openMoyu(widget.bookId, chapter.id, item?.lastReadParaIndex ?? 0);
-                        }
-                      : null,
                   onFullscreen: _toggleFullscreen,
                   onSettings: () => setState(() {
                     _settingsOpen = !_settingsOpen;
@@ -721,6 +831,15 @@ class _ReaderPageState extends State<ReaderPage> {
                     ),
                   ),
                 ),
+              // 点空白处收起抽屉的遮罩：必须排在抽屉**前面**（Stack 后画的在上面），
+              // 否则它会盖住抽屉，把章节行、书签的点击全吃掉。
+              if (_tocOpen)
+                Positioned.fill(
+                  child: GestureDetector(
+                    onTap: () => setState(() => _tocOpen = false),
+                    child: Container(color: Colors.black.withValues(alpha: 0.12)),
+                  ),
+                ),
               // 目录抽屉
               AnimatedPositioned(
                 duration: const Duration(milliseconds: 240),
@@ -738,20 +857,15 @@ class _ReaderPageState extends State<ReaderPage> {
                   colors: palette,
                   onSelect: (c) => _jumpToChapter(c),
                   onSelectBookmark: (b) {
-                    final target = _chapters.firstWhere((c) => c.id == b.chapterId);
-                    _jumpToChapter(target, para: b.para);
+                    // 书签指向的章节可能已经不在目录里（换源 / 目录变了），别让 firstWhere 抛
+                    final index = _chapters.indexWhere((c) => c.id == b.chapterId);
+                    if (index < 0) return;
+                    _jumpToChapter(_chapters[index], para: b.para);
                   },
                   onRemoveBookmark: _removeBookmark,
                   onClose: () => setState(() => _tocOpen = false),
                 ),
               ),
-              if (_tocOpen)
-                Positioned.fill(
-                  child: GestureDetector(
-                    onTap: () => setState(() => _tocOpen = false),
-                    child: Container(color: Colors.black.withValues(alpha: 0.12)),
-                  ),
-                ),
               AnimatedPositioned(
                 duration: const Duration(milliseconds: 240),
                 curve: Curves.easeOutCubic,
@@ -793,7 +907,7 @@ class _ReaderPageState extends State<ReaderPage> {
       controller: _scroll,
       child: ListView.builder(
         controller: _scroll,
-        padding: const EdgeInsets.only(top: 86, bottom: 140),
+        padding: const EdgeInsets.only(top: 86, bottom: 84),
         itemCount: _segments.length,
         itemBuilder: (context, i) {
           final seg = _segments[i];
@@ -952,6 +1066,7 @@ class _ReaderPageState extends State<ReaderPage> {
                   setState(() {
                     _pageIndex = i;
                     _ratio = _pages.isEmpty ? 0 : i / _pages.length;
+                    if (!_restoring) _ratioValid = true;
                   });
                   _scheduleSave();
                   if (i >= _pages.length - 2) _appendNext();
@@ -980,7 +1095,6 @@ class _Header extends StatelessWidget {
     required this.onDetail,
     required this.listening,
     required this.onListen,
-    required this.onMoyu,
     required this.onFullscreen,
     required this.onSettings,
   });
@@ -997,7 +1111,6 @@ class _Header extends StatelessWidget {
   final VoidCallback onDetail;
   final bool listening;
   final VoidCallback? onListen;
-  final VoidCallback? onMoyu;
   final VoidCallback onFullscreen;
   final VoidCallback onSettings;
 
@@ -1050,7 +1163,6 @@ class _Header extends StatelessWidget {
               onTap: onListen,
             ),
             _ReaderTool(icon: Icons.info_outline, tip: '书籍详情', colors: c, onTap: onDetail),
-            _ReaderTool(icon: Icons.visibility_outlined, tip: '摸鱼：只显示正文', colors: c, onTap: onMoyu, label: '摸鱼'),
             _ReaderTool(
               icon: fullscreen ? Icons.fullscreen_exit : Icons.fullscreen,
               tip: fullscreen ? '退出全屏（F）' : '全屏（F）',

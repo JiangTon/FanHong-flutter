@@ -36,9 +36,6 @@ class DesktopWindow {
 
   static Future<void> startResizing(ResizeEdge edge) => _guard(() => windowManager.startResizing(edge));
 
-  /// 右下角拖拽改尺寸（摸鱼浮层用）
-  static Future<void> startResizingBottomRight() => startResizing(ResizeEdge.bottomRight);
-
   static Future<void> toggleMaximize() => _guard(() async {
         if (await windowManager.isMaximized()) {
           await windowManager.unmaximize();
@@ -57,8 +54,6 @@ class DesktopWindow {
   }
 
   static Future<void> setFullScreen(bool value) => _guard(() => windowManager.setFullScreen(value));
-
-  static Future<void> setAlwaysOnTop(bool value) => _guard(() => windowManager.setAlwaysOnTop(value));
 
   /// 设置窗口底色，避免启动与切换明暗时闪一下别的颜色
   static Future<void> setBackground(Color color) => _guard(() => windowManager.setBackgroundColor(color));

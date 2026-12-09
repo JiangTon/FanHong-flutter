@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/app_info.dart';
 import '../../ui/theme/app_theme.dart';
+import '../../ui/theme/tokens.dart';
 import '../../ui/widgets/common.dart';
 
 /// 本项目地址：关于弹窗里的「项目主页」都指向这里
@@ -41,10 +42,10 @@ Future<void> showAboutDialogBox(BuildContext context) async {
     builder: (context) {
       final c = context.colors;
       return Dialog(
-        backgroundColor: c.bgCard,
+        backgroundColor: c.bgPrimary,
         insetPadding: const EdgeInsets.all(40),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(Radiuses.xl),
           side: BorderSide(color: c.border),
         ),
         child: SizedBox(
@@ -62,8 +63,8 @@ Future<void> showAboutDialogBox(BuildContext context) async {
                       height: 48,
                       padding: const EdgeInsets.all(6),
                       decoration: BoxDecoration(
-                        color: c.bgCardAlt,
-                        borderRadius: BorderRadius.circular(13),
+                        color: c.bgCard,
+                        borderRadius: BorderRadius.circular(Radiuses.lg),
                         border: Border.all(color: c.border),
                       ),
                       child: Image.asset(
@@ -79,7 +80,7 @@ Future<void> showAboutDialogBox(BuildContext context) async {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text(appName, style: serifStyle(size: 19, weight: FontWeight.w600, color: c.textPrimary, letterSpacing: 0.4)),
+                          Text(appName, style: serifStyle(size: 20, weight: FontWeight.w600, color: c.textPrimary, letterSpacing: -0.3)),
                           const SizedBox(height: 4),
                           Text('阅读、离线与导出 · 跨平台桌面客户端', style: uiStyle(size: 11.5, color: c.textTertiary)),
                           if (buildStamp().isNotEmpty) ...[
@@ -91,7 +92,7 @@ Future<void> showAboutDialogBox(BuildContext context) async {
                     ),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(color: c.bgCardAlt, borderRadius: BorderRadius.circular(20), border: Border.all(color: c.border)),
+                      decoration: BoxDecoration(color: c.bgCard, borderRadius: BorderRadius.circular(Radiuses.pill), border: Border.all(color: c.border)),
                       child: Text(appVersionLabel, style: monoStyle(size: 10.5, color: c.textSecondary)),
                     ),
                   ],
@@ -134,7 +135,7 @@ Future<void> showAboutDialogBox(BuildContext context) async {
                 Text(
                   '本项目为非官方第三方客户端，与番茄小说及北京字节跳动科技有限公司无任何关联。'
                   '不存储、不分发任何小说内容，所有数据均由使用者设备直接向官方服务器请求。仅供个人学习与技术研究，请支持正版。',
-                  style: uiStyle(size: 11, height: 1.8, color: c.textTertiary),
+                  style: uiStyle(size: 11, height: 1.85, color: c.textTertiary),
                 ),
                 const SizedBox(height: 18),
                 Row(
@@ -191,12 +192,12 @@ class _LinkRowState extends State<_LinkRow> {
       child: GestureDetector(
         onTap: () => launchUrl(Uri.parse(widget.url), mode: LaunchMode.externalApplication),
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 130),
+          duration: const Duration(milliseconds: 120),
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
           decoration: BoxDecoration(
-            color: _hover ? c.bgCardAlt : (widget.accent ? c.accentSoft : Colors.transparent),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: widget.accent ? Colors.transparent : c.border.withValues(alpha: _hover ? 1 : 0.6)),
+            color: _hover ? c.bgCard : Colors.transparent,
+            borderRadius: BorderRadius.circular(Radiuses.md),
+            border: Border.all(color: _hover ? c.borderStrong : c.border),
           ),
           child: Row(
             children: [
@@ -204,8 +205,8 @@ class _LinkRowState extends State<_LinkRow> {
                 width: 28,
                 height: 28,
                 decoration: BoxDecoration(
-                  color: widget.accent ? c.accentSoftStrong : c.bgCardAlt,
-                  borderRadius: BorderRadius.circular(8),
+                  color: c.bgCardAlt,
+                  borderRadius: BorderRadius.circular(Radiuses.sm),
                 ),
                 child: Icon(widget.icon, size: 15, color: widget.accent ? c.accent : c.textSecondary),
               ),
@@ -222,7 +223,7 @@ class _LinkRowState extends State<_LinkRow> {
                       style: uiStyle(
                         size: 12.5,
                         weight: FontWeight.w500,
-                        color: widget.accent ? c.accent : c.textPrimary,
+                        color: c.textPrimary,
                       ),
                     ),
                     const SizedBox(height: 2),

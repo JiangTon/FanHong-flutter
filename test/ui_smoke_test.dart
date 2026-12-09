@@ -43,6 +43,7 @@ void main() {
     expect(find.text('番红'), findsOneWidget);
     expect(find.text('发现'), findsWidgets);
     expect(find.text('榜单'), findsOneWidget);
+    expect(find.text('推荐榜'), findsOneWidget);
     expect(find.text('短剧'), findsWidgets);
     expect(find.text('书架'), findsOneWidget);
     expect(find.text('下载'), findsOneWidget);
@@ -86,13 +87,19 @@ void main() {
     await boot(tester);
 
     await tester.tap(find.byTooltip('设置'));
+    await waitFor(tester, find.text('外观与阅读'));
+    // 左栏分区导航：点进「备份与恢复」与「WebDAV 备份」都能渲染对应内容
+    await tester.tap(find.text('备份与恢复'));
+    await waitFor(tester, find.text('备份与恢复'));
+    await tester.tap(find.text('WebDAV 备份').first);
     await waitFor(tester, find.text('WebDAV 备份'));
-    expect(find.text('备份与恢复'), findsOneWidget);
 
     // 关闭设置（弹窗右上角的 ×，注意不要点到窗口按钮）
     await tester.tap(find.descendant(of: find.byType(Dialog), matching: find.byIcon(Icons.close)).first);
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('WebDAV 备份'), findsNothing);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.byType(Dialog), findsNothing);
+    expect(find.text('外观与阅读'), findsNothing);
 
     await tester.tap(find.byTooltip('开源与关于'));
     await waitFor(tester, find.text('相关链接'));

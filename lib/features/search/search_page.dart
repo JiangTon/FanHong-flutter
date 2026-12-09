@@ -1,18 +1,20 @@
 /// 搜索：书名 / 作者 / 链接或编号，支持作者筛选、热搜与历史、分页加载。
+///
+/// 版式照规范走：搜索框是「画布同色的内凹条 + 聚焦一圈珊瑚光」，
+/// 结果行是奶油卡片、无阴影；右侧栏用一条发丝竖线跟正文分开。
 library;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../app/navigation.dart';
 import '../../data/models/book.dart';
 import '../../data/repositories/discover_repository.dart';
 import '../../data/repositories/search_history.dart';
 import '../../data/sources/fanqie/app_api.dart';
+import '../../data/sources/fanqie/web_api.dart';
 import '../../ui/theme/app_theme.dart';
 import '../../ui/theme/tokens.dart';
 import '../../ui/widgets/common.dart';
-import '../../data/sources/fanqie/web_api.dart';
 
 /// 从搜索结果进书再退回来时，关键词和结果都还在
 class _Cache {
@@ -54,13 +56,25 @@ class _SearchPageState extends State<SearchPage> with AutomaticKeepAliveClientMi
     _author = _Cache.author;
     _focus.addListener(() => setState(() {}));
     _loadLanding();
+    // 命令面板把关键词投过来时自动跑一次
+    pendingSearch.addListener(_consumePending);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _consumePending());
   }
 
   @override
   void dispose() {
+    pendingSearch.removeListener(_consumePending);
     _controller.dispose();
     _focus.dispose();
     super.dispose();
+  }
+
+  void _consumePending() {
+    final q = pendingSearch.value.trim();
+    if (q.isEmpty) return;
+    pendingSearch.value = '';
+    _controller.text = q;
+    _search(keyword: q);
   }
 
   Future<void> _loadLanding() async {
@@ -170,7 +184,7 @@ class _SearchPageState extends State<SearchPage> with AutomaticKeepAliveClientMi
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const PageHeader(title: '搜索'),
+        const PageHeader(title: '搜索', subtitle: '书名、作者、fanqienovel.com 链接与书籍编号'),
         Expanded(
           child: LayoutBuilder(builder: (context, constraints) {
             final wide = constraints.maxWidth >= 900;
@@ -198,12 +212,12 @@ class _SearchPageState extends State<SearchPage> with AutomaticKeepAliveClientMi
                         },
                       ),
                       Padding(
-                        padding: const EdgeInsets.only(top: 9, left: 2),
+                        padding: const EdgeInsets.only(top: 8, left: 2),
                         child: Row(
                           children: [
                             Text('Enter 搜索', style: uiStyle(size: 11, color: c.textTertiary)),
                             _dot(c),
-                            Text('粘贴 fanqienovel.com 链接可直接打开', style: uiStyle(size: 11, color: c.textTertiary)),
+                            Text('粘贴链接可直接打开', style: uiStyle(size: 11, color: c.textTertiary)),
                             _dot(c),
                             Text('清空后显示热搜', style: uiStyle(size: 11, color: c.textTertiary)),
                           ],
@@ -218,13 +232,13 @@ class _SearchPageState extends State<SearchPage> with AutomaticKeepAliveClientMi
                               const SizedBox(width: 8),
                               Expanded(
                                 child: SizedBox(
-                                  height: 26,
+                                  height: 27,
                                   child: ListView(
                                     scrollDirection: Axis.horizontal,
                                     children: [
                                       for (final a in authors.take(6)) ...[
                                         PillTab(
-                                          label: '${a.name} · ${a.count} 本',
+                                          label: '${a.name} · ${a.count}',
                                           active: _author == a.name,
                                           onTap: () => setState(() => _author = _author == a.name ? null : a.name),
                                         ),
@@ -244,9 +258,9 @@ class _SearchPageState extends State<SearchPage> with AutomaticKeepAliveClientMi
                 ),
                 if (wide)
                   Container(
-                    width: 282,
-                    margin: const EdgeInsets.only(left: 24),
-                    padding: const EdgeInsets.only(left: 22),
+                    width: 276,
+                    margin: const EdgeInsets.only(left: 26),
+                    padding: const EdgeInsets.only(left: 24),
                     decoration: BoxDecoration(border: Border(left: BorderSide(color: c.border))),
                     child: SingleChildScrollView(child: _landingPanel()),
                   ),
@@ -269,7 +283,7 @@ class _SearchPageState extends State<SearchPage> with AutomaticKeepAliveClientMi
       return ListView.separated(
         itemCount: 6,
         separatorBuilder: (_, __) => const SizedBox(height: 10),
-        itemBuilder: (_, __) => const Skeleton(width: double.infinity, height: 116, radius: Radiuses.md),
+        itemBuilder: (_, __) => const Skeleton(width: double.infinity, height: 112, radius: Radiuses.lg),
       );
     }
 
@@ -329,7 +343,7 @@ class _SearchPageState extends State<SearchPage> with AutomaticKeepAliveClientMi
       children: [
         if (_hot.isNotEmpty) ...[
           const SizedBox(height: 4),
-          Text('番茄热搜', style: serifStyle(size: 13.5, weight: FontWeight.w600, color: c.textPrimary)),
+          Text('番茄热搜', style: serifStyle(size: 14, weight: FontWeight.w600, color: c.textPrimary, letterSpacing: -0.2)),
           const SizedBox(height: 8),
           for (var i = 0; i < _hot.length && i < 10; i++)
             _HotRow(
@@ -340,12 +354,12 @@ class _SearchPageState extends State<SearchPage> with AutomaticKeepAliveClientMi
                 _search(keyword: _hot[i]);
               },
             ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 20),
         ],
         if (_history.isNotEmpty) ...[
           Row(
             children: [
-              Text('最近搜索', style: serifStyle(size: 13.5, weight: FontWeight.w600, color: c.textPrimary)),
+              Text('最近搜索', style: serifStyle(size: 14, weight: FontWeight.w600, color: c.textPrimary, letterSpacing: -0.2)),
               const Spacer(),
               GestureDetector(
                 onTap: () async {
@@ -378,7 +392,7 @@ class _SearchPageState extends State<SearchPage> with AutomaticKeepAliveClientMi
   }
 }
 
-/// 大搜索框：聚焦时描边变强调色，外圈一圈很淡的光
+/// 大搜索框：奶油内凹条，聚焦时描边转珊瑚 + 一圈 3px 淡光
 class _SearchBox extends StatelessWidget {
   const _SearchBox({
     required this.controller,
@@ -399,19 +413,16 @@ class _SearchBox extends StatelessWidget {
     final c = context.colors;
     final active = focus.hasFocus;
     return AnimatedContainer(
-      duration: const Duration(milliseconds: 160),
+      duration: const Duration(milliseconds: 150),
       height: 50,
-      padding: const EdgeInsets.only(left: 16, right: 8),
+      padding: const EdgeInsets.only(left: 15, right: 7),
       decoration: BoxDecoration(
-        color: c.bgCard,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: active ? c.accent : c.borderStrong),
+        color: active ? c.bgPrimary : c.bgCard,
+        borderRadius: BorderRadius.circular(Radiuses.lg),
+        border: Border.all(color: active ? c.accent : c.border),
         boxShadow: active
-            ? [
-                ...c.shadowSm,
-                BoxShadow(color: c.accent.withValues(alpha: 0.14), blurRadius: 0, spreadRadius: 4),
-              ]
-            : c.shadowSm,
+            ? [BoxShadow(color: c.accent.withValues(alpha: 0.15), blurRadius: 0, spreadRadius: 3)]
+            : null,
       ),
       child: Row(
         children: [
@@ -481,9 +492,9 @@ class _HotRowState extends State<_HotRow> {
       child: GestureDetector(
         onTap: widget.onTap,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 120),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          decoration: BoxDecoration(color: _hover ? c.hover : Colors.transparent, borderRadius: BorderRadius.circular(9)),
+          duration: const Duration(milliseconds: 110),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+          decoration: BoxDecoration(color: _hover ? c.hover : Colors.transparent, borderRadius: BorderRadius.circular(Radiuses.sm)),
           child: Row(
             children: [
               SizedBox(
@@ -545,24 +556,22 @@ class _ResultRowState extends State<_ResultRow> {
       child: GestureDetector(
         onTap: widget.onTap,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 140),
-          transform: Matrix4.translationValues(0, _hover ? -1 : 0, 0),
+          duration: const Duration(milliseconds: 130),
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: c.bgCard,
-            borderRadius: BorderRadius.circular(Radiuses.md),
+            color: _hover ? c.bgCardAlt : c.bgCard,
+            borderRadius: BorderRadius.circular(Radiuses.lg),
             border: Border.all(color: _hover ? c.borderStrong : c.border),
-            boxShadow: _hover ? c.shadowMd : c.shadowSm,
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               SizedBox(
-                width: 64,
-                height: 92,
-                child: CoverSheen(child: BookCover(url: b.cover, title: b.title, author: b.author, showTitle: false)),
+                width: 62,
+                height: 89,
+                child: CoverFrame(child: BookCover(url: b.cover, title: b.title, author: b.author, showTitle: false)),
               ),
-              const SizedBox(width: 16),
+              const SizedBox(width: 15),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -571,7 +580,7 @@ class _ResultRowState extends State<_ResultRow> {
                       b.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: serifStyle(size: 15, weight: FontWeight.w600, color: c.textPrimary),
+                      style: serifStyle(size: 15, weight: FontWeight.w600, color: c.textPrimary, letterSpacing: -0.2),
                     ),
                     const SizedBox(height: 5),
                     Text(meta, maxLines: 1, overflow: TextOverflow.ellipsis, style: uiStyle(size: 11, color: c.textTertiary)),
@@ -581,7 +590,7 @@ class _ResultRowState extends State<_ResultRow> {
                         desc,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: uiStyle(size: 11.5, color: c.textSecondary, height: 1.7),
+                        style: uiStyle(size: 11.5, color: c.textSecondary, height: 1.75),
                       ),
                     ],
                   ],

@@ -4,11 +4,14 @@
 /// 在本地解码。支持进度拖动、暂停、倍速、上下集、键盘快捷键。
 library;
 
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart' as mk;
 import 'package:media_kit_video/media_kit_video.dart' as mkv;
 
+import '../../core/desktop_window.dart';
 import '../../core/net/http.dart';
 import '../../data/models/drama.dart';
 import '../../data/repositories/hongguo_repository.dart';
@@ -113,6 +116,20 @@ class _DramaPlayerPageState extends State<DramaPlayerPage> {
             if (_controlsVisible) Positioned.fill(child: _controls()),
             if (_busy) const Center(child: CircularProgressIndicator(color: Colors.white70)),
             if (_error != null && !_busy) _errorPanel(),
+            // 播放页同样是整页路由，盖住了主界面的无边框窗口拖动区。
+            // 控制条收起时也要能拖，所以这条放在最上层；右侧 112 避开关闭按钮。
+            if (Platform.isWindows || Platform.isLinux)
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 112,
+                height: 32,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  onPanStart: (_) => DesktopWindow.startDragging(),
+                  onDoubleTap: DesktopWindow.toggleMaximize,
+                ),
+              ),
           ],
         ),
       ),

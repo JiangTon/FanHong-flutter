@@ -4,9 +4,12 @@
 /// 拿到明文 mp4 后用应用内置的 media_kit 播放器直接播放，不跳外部浏览器。
 library;
 
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/desktop_window.dart';
 import '../../data/models/drama.dart';
 import '../../data/repositories/hongguo_repository.dart';
 import 'drama_player_page.dart';
@@ -116,40 +119,58 @@ class _DramaDetailPageState extends State<DramaDetailPage> {
   }
 
   Widget _header(AppColors c, Drama? drama) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 10, 20, 10),
-      child: Row(
-        children: [
-          IconAction(icon: Icons.arrow_back, onPressed: () => Navigator.of(context).maybePop()),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(
-              drama?.title ?? '短剧',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: serifStyle(size: 15.5, weight: FontWeight.w600, color: c.textPrimary),
+    return Stack(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 10, 20, 10),
+          child: Row(
+            children: [
+              IconAction(icon: Icons.arrow_back, onPressed: () => Navigator.of(context).maybePop()),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  drama?.title ?? '短剧',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: serifStyle(size: 15.5, weight: FontWeight.w600, color: c.textPrimary),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: AppButton(
+                  label: '播放',
+                  dense: true,
+                  icon: Icons.play_arrow_rounded,
+                  onPressed: _openPlayer,
+                ),
+              ),
+              if (drama != null && drama.id.isNotEmpty)
+                IconAction(
+                  icon: Icons.link,
+                  tooltip: '复制剧集编号',
+                  onPressed: () async {
+                    await Clipboard.setData(ClipboardData(text: drama.id));
+                    if (mounted) showToast(context, '已复制编号 ${drama.id}');
+                  },
+                ),
+            ],
+          ),
+        ),
+        // 短剧详情也是整页路由，盖住了主界面的无边框窗口拖动区，这里补一条。
+        // 右侧 112 留给页面自己的「复制编号」按钮，别和它抢点击。
+        if (Platform.isWindows || Platform.isLinux)
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 112,
+            height: 32,
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onPanStart: (_) => DesktopWindow.startDragging(),
+              onDoubleTap: DesktopWindow.toggleMaximize,
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.only(right: 6),
-            child: AppButton(
-              label: '播放',
-              dense: true,
-              icon: Icons.play_arrow_rounded,
-              onPressed: _openPlayer,
-            ),
-          ),
-          if (drama != null && drama.id.isNotEmpty)
-            IconAction(
-              icon: Icons.link,
-              tooltip: '复制剧集编号',
-              onPressed: () async {
-                await Clipboard.setData(ClipboardData(text: drama.id));
-                if (mounted) showToast(context, '已复制编号 ${drama.id}');
-              },
-            ),
-        ],
-      ),
+      ],
     );
   }
 

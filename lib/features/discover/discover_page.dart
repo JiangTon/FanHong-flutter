@@ -1,4 +1,8 @@
-/// 发现：榜单 + 二级分类 + 封面墙。
+/// 发现：榜单 + 二级分类 + 分类书库。
+///
+/// 版式照规范走：顶部一条「榜单切换 + 性别过滤」的工具行，
+/// 二级分类是药丸筛选片（选中用奶油重色块，不用珊瑚），
+/// 书墙是 2:3 封面网格，行距统一 24。
 library;
 
 import 'package:flutter/material.dart';
@@ -8,6 +12,7 @@ import '../../data/models/book.dart';
 import '../../data/repositories/discover_repository.dart';
 import '../../data/sources/fanqie/web_api.dart';
 import '../../ui/theme/app_theme.dart';
+import '../../ui/theme/tokens.dart';
 import '../../ui/widgets/common.dart';
 
 /// 「分类」用一个特殊 id，和四个榜单区分开
@@ -32,7 +37,6 @@ class _DiscoverPageState extends State<DiscoverPage> with AutomaticKeepAliveClie
   final Set<String> _loading = {};
   final Set<String> _moreLoading = {};
   final Map<String, String> _error = {};
-
 
   @override
   bool get wantKeepAlive => true;
@@ -141,115 +145,120 @@ class _DiscoverPageState extends State<DiscoverPage> with AutomaticKeepAliveClie
       children: [
         PageHeader(
           title: '发现',
+          subtitle: '番茄榜单实时拉取，选分类可以继续缩小范围',
           trailing: _SearchHint(onTap: () => shellTab.value = ShellTabs.search),
         ),
         if (isCategoryTab)
           const Expanded(child: _CategoryBrowser())
         else
           Expanded(
-          child: CustomScrollView(
-            slivers: [
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 4, bottom: 12),
-                  child: Row(
-                    children: [
-                      Text('榜单', style: serifStyle(size: 17, weight: FontWeight.w600, color: c.textPrimary, letterSpacing: 0.3)),
-                      const SizedBox(width: 14),
-                      SegControl(
-                        options: [for (final b in rankBoards) b.name, '分类'],
-                        index: isCategoryTab
-                            ? rankBoards.length
-                            : rankBoards.indexWhere((b) => b.id == _board).clamp(0, rankBoards.length - 1),
-                        onChanged: (i) {
-                          if (i == rankBoards.length) {
-                            if (!isCategoryTab) setState(() => _board = _categoryTab);
-                            return;
-                          }
-                          _selectBoard(rankBoards[i].id);
-                        },
+            child: CustomScrollView(
+              slivers: [
+                SliverToBoxAdapter(child: _toolbar(c, isCategoryTab)),
+                if (_currentBoard.hasCategory && _category != null)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 16),
+                      child: Wrap(
+                        spacing: 7,
+                        runSpacing: 8,
+                        children: [
+                          for (final cat in allCategories().where((e) => e.gender == _category!.gender))
+                            PillTab(
+                              label: cat.name,
+                              active: _category!.id == cat.id,
+                              onTap: () => _selectCategory(cat),
+                            ),
+                        ],
                       ),
-                      const Spacer(),
-                      SegControl(
-                        options: const ['全部', '男频', '女频'],
-                        index: _category == null ? 0 : (_category!.male ? 1 : 2),
-                        onChanged: (i) => _selectGender(i == 0 ? null : (i == 1 ? '1' : '0')),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              if (_currentBoard.hasCategory && _category != null)
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.only(bottom: 14),
-                    child: Wrap(
-                      spacing: 7,
-                      runSpacing: 8,
-                      children: [
-                        for (final cat in allCategories().where((e) => e.gender == _category!.gender))
-                          PillTab(
-                            label: cat.name,
-                            active: _category!.id == cat.id,
-                            onTap: () => _selectCategory(cat),
-                          ),
-                      ],
                     ),
                   ),
-                ),
-              if (books == null && loading)
-                const SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.only(top: 8),
-                    child: BookGridSkeleton(count: 12),
-                  ),
-                )
-              else if (books == null)
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: EmptyState(
-                    title: error ?? '加载失败',
-                    action: AppButton(label: '重试', onPressed: () => _load(force: true)),
-                  ),
-                )
-              else if (books.isEmpty)
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: EmptyState(
-                    title: error ?? '这个榜单暂时没有数据',
-                    description: _board == 'finish' && _category != null
-                        ? '完本榜按分类过滤后这一页没有完结作品，可以点「加载更多」或换个分类'
-                        : null,
-                    action: AppButton(label: '重试', onPressed: () => _load(force: true)),
-                  ),
-                )
-              else ...[
-                SliverPadding(
-                  padding: const EdgeInsets.only(top: 2),
-                  sliver: _BookGrid(
-                    books: books,
-                    onTap: (b) => openBook(b.id),
-                  ),
-                ),
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 22),
-                    child: Center(
-                      child: _hasMore[_key] == true
-                          ? AppButton(
-                              label: _moreLoading.contains(_key) ? '加载中…' : '加载更多',
-                              busy: _moreLoading.contains(_key),
-                              onPressed: _loadMore,
-                            )
-                          : Text('— 到底了 —', style: uiStyle(size: 11.5, color: c.textTertiary)),
+                if (books == null && loading)
+                  const SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.only(top: 8),
+                      child: BookGridSkeleton(count: 12),
+                    ),
+                  )
+                else if (books == null)
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: EmptyState(
+                      title: error ?? '加载失败',
+                      action: AppButton(label: '重试', onPressed: () => _load(force: true)),
+                    ),
+                  )
+                else if (books.isEmpty)
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: EmptyState(
+                      title: error ?? '这个榜单暂时没有数据',
+                      description: _board == 'finish' && _category != null
+                          ? '完本榜按分类过滤后这一页没有完结作品，可以点「加载更多」或换个分类'
+                          : null,
+                      action: AppButton(label: '重试', onPressed: () => _load(force: true)),
+                    ),
+                  )
+                else ...[
+                  SliverPadding(
+                    padding: const EdgeInsets.only(top: 2),
+                    sliver: _BookGrid(
+                      books: books,
+                      onTap: (b) => openBook(b.id),
                     ),
                   ),
-                ),
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 24),
+                      child: Center(
+                        child: _hasMore[_key] == true
+                            ? AppButton(
+                                label: _moreLoading.contains(_key) ? '加载中…' : '加载更多',
+                                busy: _moreLoading.contains(_key),
+                                onPressed: _loadMore,
+                              )
+                            : Text('— 到底了 —', style: uiStyle(size: 11.5, color: c.textTertiary)),
+                      ),
+                    ),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
-        ),
       ],
+    );
+  }
+
+  Widget _toolbar(AppColors c, bool isCategoryTab) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 2, bottom: 14),
+      child: Wrap(
+        spacing: 12,
+        runSpacing: 10,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          if (!isCategoryTab) Text('榜单', style: eyebrowStyle(c.textTertiary)),
+          SegControl(
+            options: [for (final b in rankBoards) b.name, '分类'],
+            index: isCategoryTab
+                ? rankBoards.length
+                : rankBoards.indexWhere((b) => b.id == _board).clamp(0, rankBoards.length - 1),
+            onChanged: (i) {
+              if (i == rankBoards.length) {
+                if (!isCategoryTab) setState(() => _board = _categoryTab);
+                return;
+              }
+              _selectBoard(rankBoards[i].id);
+            },
+          ),
+          SegControl(
+            options: const ['全部', '男频', '女频'],
+            index: _category == null ? 0 : (_category!.male ? 1 : 2),
+            dense: true,
+            onChanged: (i) => _selectGender(i == 0 ? null : (i == 1 ? '1' : '0')),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -277,19 +286,18 @@ class _SearchHintState extends State<_SearchHint> {
       child: GestureDetector(
         onTap: widget.onTap,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 140),
+          duration: const Duration(milliseconds: 130),
           height: 34,
-          width: 286,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          width: 272,
+          padding: const EdgeInsets.symmetric(horizontal: 11),
           decoration: BoxDecoration(
-            color: c.bgCard,
-            borderRadius: BorderRadius.circular(10),
+            color: _hover ? c.bgCard : Colors.transparent,
+            borderRadius: BorderRadius.circular(Radiuses.md),
             border: Border.all(color: _hover ? c.borderStrong : c.border),
-            boxShadow: c.shadowSm,
           ),
           child: Row(
             children: [
-              Icon(Icons.search, size: 15, color: c.textTertiary),
+              Icon(Icons.search, size: 14.5, color: c.textTertiary),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -300,13 +308,12 @@ class _SearchHintState extends State<_SearchHint> {
                 ),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
                 decoration: BoxDecoration(
                   color: c.bgCardAlt,
-                  borderRadius: BorderRadius.circular(4),
-                  border: Border.all(color: c.border),
+                  borderRadius: BorderRadius.circular(Radiuses.xs),
                 ),
-                child: Text('Ctrl K', style: monoStyle(size: 9.5, color: c.textTertiary)),
+                child: Text('Ctrl K', style: monoStyle(size: 9.5, color: c.textSecondary)),
               ),
             ],
           ),
@@ -327,12 +334,12 @@ class _BookGrid extends StatelessWidget {
     return SliverLayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.crossAxisExtent;
-        final columns = (width / 150).floor().clamp(2, 10);
+        final columns = (width / 152).floor().clamp(2, 10);
         return SliverGrid(
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: columns,
             crossAxisSpacing: 18,
-            mainAxisSpacing: 22,
+            mainAxisSpacing: 24,
             childAspectRatio: 0.48,
           ),
           delegate: SliverChildBuilderDelegate(
@@ -495,7 +502,7 @@ class _CategoryBrowserState extends State<_CategoryBrowser> with AutomaticKeepAl
                   Text('已加载 ${_raw.length} 本', style: uiStyle(size: 10.5, color: c.textTertiary)),
                 ],
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 14),
               Wrap(
                 spacing: 7,
                 runSpacing: 8,
@@ -512,7 +519,7 @@ class _CategoryBrowserState extends State<_CategoryBrowser> with AutomaticKeepAl
                     ),
                 ],
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 16),
             ],
           ),
         ),
@@ -536,7 +543,7 @@ class _CategoryBrowserState extends State<_CategoryBrowser> with AutomaticKeepAl
           _BookGrid(books: shown, onTap: (b) => openBook(b.id)),
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 22),
+              padding: const EdgeInsets.symmetric(vertical: 24),
               child: Center(
                 child: _hasMore
                     ? AppButton(label: _moreLoading ? '加载中…' : '加载更多', busy: _moreLoading, onPressed: () => _load(_page + 1))

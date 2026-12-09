@@ -120,6 +120,7 @@ class _DownloadsPageState extends State<DownloadsPage> with AutomaticKeepAliveCl
       children: [
         PageHeader(
           title: '下载与导出',
+          subtitle: '离线正文、本地书库与备份文件都在这儿',
           trailing: SegControl(
             options: const ['离线下载', '本地与导出'],
             index: _tab,
@@ -136,7 +137,7 @@ class _DownloadsPageState extends State<DownloadsPage> with AutomaticKeepAliveCl
       return ListView.separated(
         itemCount: 4,
         separatorBuilder: (_, __) => const SizedBox(height: 12),
-        itemBuilder: (_, __) => const Skeleton(width: double.infinity, height: 86, radius: Radiuses.md),
+        itemBuilder: (_, __) => const Skeleton(width: double.infinity, height: 86, radius: Radiuses.lg),
       );
     }
     if (offline.items.isEmpty) {
@@ -344,20 +345,19 @@ class _OfflineRowState extends State<_OfflineRow> {
       child: GestureDetector(
         onTap: widget.onOpen,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 140),
+          duration: const Duration(milliseconds: 130),
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: c.bgCard,
-            borderRadius: BorderRadius.circular(Radiuses.md),
+            color: _hover ? c.bgCardAlt : c.bgCard,
+            borderRadius: BorderRadius.circular(Radiuses.lg),
             border: Border.all(color: _hover ? c.borderStrong : c.border),
-            boxShadow: _hover ? c.shadowMd : c.shadowSm,
           ),
           child: Row(
             children: [
               SizedBox(
-                width: 48,
-                height: 64,
-                child: CoverSheen(child: BookCover(url: item.cover, title: item.title, showTitle: false)),
+                width: 46,
+                height: 62,
+                child: CoverFrame(child: BookCover(url: item.cover, title: item.title, showTitle: false)),
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -379,7 +379,7 @@ class _OfflineRowState extends State<_OfflineRow> {
                           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
                           decoration: BoxDecoration(
                             color: item.state == OfflineState.done ? c.accentSoft : c.bgCardAlt,
-                            borderRadius: BorderRadius.circular(20),
+                            borderRadius: BorderRadius.circular(Radiuses.pill),
                           ),
                           child: Text(
                             _stateText,
@@ -399,10 +399,10 @@ class _OfflineRowState extends State<_OfflineRow> {
                       '${item.done}/${item.total} 章${item.failed > 0 && !running ? ' · ${item.failed} 章未取到' : ''}',
                       style: uiStyle(size: 11, color: item.state == OfflineState.error ? c.danger : c.textTertiary),
                     ),
-                    const SizedBox(height: 7),
+                    const SizedBox(height: 8),
                     Row(
                       children: [
-                        Expanded(child: ProgressBar(value: item.percent / 100, height: 3)),
+                        Expanded(child: ProgressBar(value: item.percent / 100, height: 2.5)),
                         const SizedBox(width: 10),
                         Text('${item.percent}%', style: monoStyle(size: 10, color: c.textTertiary)),
                       ],

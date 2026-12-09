@@ -1,11 +1,15 @@
 /// 书籍详情：简介、目录、离线下载、导出 TXT / EPUB。
 library;
 
+import 'dart:io';
+
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../app/navigation.dart';
+import '../../app/shell.dart';
+import '../../core/desktop_window.dart';
 import '../../core/storage/paths.dart';
 import '../../data/models/book.dart';
 import '../../data/models/library.dart';
@@ -64,6 +68,13 @@ class _BookDetailPageState extends State<BookDetailPage> {
         _error = '$e'.replaceFirst('HttpError: ', '');
       });
     }
+  }
+
+  /// 上次读到的那一章在目录里的下标；没记录 / 章节对不上时返回 -1
+  int _resumeIndex(BookshelfRepository shelf) {
+    final chapterId = shelf.itemOf(widget.bookId)?.lastReadChapterId ?? '';
+    if (chapterId.isEmpty || _chapters.isEmpty) return -1;
+    return _chapters.indexWhere((c) => c.id == chapterId);
   }
 
   Future<void> _toggleShelf() async {
@@ -212,11 +223,14 @@ class _BookDetailPageState extends State<BookDetailPage> {
                               child: _Header(
                                 book: book,
                                 inShelf: shelf.isInShelf(book.id),
+                                hasProgress: _resumeIndex(shelf) > 0,
                                 offline: item,
                                 busy: _busy,
                                 onRead: () {
                                   if (_chapters.isEmpty) return;
-                                  openReader(book.id, _chapters.first.id);
+                                  // 接着上次读的那章开，没记录过才从第一章开始
+                                  final resume = _resumeIndex(shelf);
+                                  openReader(book.id, _chapters[resume < 0 ? 0 : resume].id);
                                 },
                                 onToggleShelf: _toggleShelf,
                                 onToggleOffline: _toggleOffline,
@@ -238,9 +252,9 @@ class _BookDetailPageState extends State<BookDetailPage> {
                             padding: EdgeInsets.symmetric(horizontal: contentPadding - 8),
                             sliver: SliverGrid(
                               gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                                maxCrossAxisExtent: 250,
-                                mainAxisExtent: 34,
-                                crossAxisSpacing: 2,
+                                maxCrossAxisExtent: 268,
+                                mainAxisExtent: 32,
+                                crossAxisSpacing: 4,
                                 mainAxisSpacing: 2,
                               ),
                               delegate: SliverChildBuilderDelegate(
@@ -271,17 +285,37 @@ class _TopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    final desktop = Platform.isWindows || Platform.isLinux;
     return SizedBox(
-      height: 46,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(18, 6, 120, 0),
-        child: Row(
-          children: [
-            AppButton(label: '返回', dense: true, kind: AppButtonKind.ghost, icon: Icons.arrow_back, onPressed: onBack),
-            const SizedBox(width: 10),
-            Text('发现 / 详情', style: uiStyle(size: 11, color: c.textTertiary)),
-          ],
-        ),
+      height: 48,
+      child: Stack(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 120, 0),
+            child: Row(
+              children: [
+                AppButton(label: '返回', dense: true, kind: AppButtonKind.ghost, icon: Icons.arrow_back, onPressed: onBack),
+                const SizedBox(width: 10),
+                Text('详情', style: uiStyle(size: 11, color: c.textTertiary)),
+              ],
+            ),
+          ),
+          // 详情页是整页路由，盖住了主界面的无边框窗口控制，这里补回拖动热区与窗口按钮，
+          // 否则在详情页既拖不动窗口、也最小化 / 关不掉。
+          if (desktop)
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 112,
+              height: 32,
+              child: GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onPanStart: (_) => DesktopWindow.startDragging(),
+                onDoubleTap: DesktopWindow.toggleMaximize,
+              ),
+            ),
+          if (desktop) const Positioned(top: 4, right: 8, child: WindowButtons()),
+        ],
       ),
     );
   }
@@ -291,6 +325,7 @@ class _Header extends StatelessWidget {
   const _Header({
     required this.book,
     required this.inShelf,
+    required this.hasProgress,
     required this.offline,
     required this.busy,
     required this.onRead,
@@ -302,6 +337,9 @@ class _Header extends StatelessWidget {
 
   final Book book;
   final bool inShelf;
+
+  /// 书架里记着上次读到哪一章 —— 有进度时按钮写「继续阅读」
+  final bool hasProgress;
   final OfflineItem? offline;
   final bool busy;
   final VoidCallback onRead;
@@ -321,30 +359,39 @@ class _Header extends StatelessWidget {
       book.status,
     ];
     return Padding(
-      padding: const EdgeInsets.only(top: 4, bottom: 6),
+      padding: const EdgeInsets.only(top: 4, bottom: 8),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            width: 150,
-            height: 216,
-            child: DecoratedBox(
-              decoration: BoxDecoration(borderRadius: BorderRadius.circular(Radiuses.sm), boxShadow: c.shadowMd),
-              child: CoverSheen(child: BookCover(url: book.cover, title: book.title, author: book.author)),
-            ),
+            width: 156,
+            height: 224,
+            child: CoverFrame(child: BookCover(url: book.cover, title: book.title, author: book.author)),
           ),
-          const SizedBox(width: 24),
+          const SizedBox(width: 26),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // 小标签行：题材与状态放在标题上方，眼睛先扫类型再读书名
+                Wrap(
+                  spacing: 7,
+                  runSpacing: 6,
+                  children: [
+                    if (book.category.isNotEmpty) Tag(book.category),
+                    if (book.status.isNotEmpty)
+                      Tag(book.status, accent: book.status.contains('完结')),
+                    if (off?.state == OfflineState.done) const Tag('已离线'),
+                  ],
+                ),
+                const SizedBox(height: 10),
                 Text(
                   book.title,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: serifStyle(size: 27, weight: FontWeight.w600, color: c.textPrimary, letterSpacing: 0.5, height: 1.3),
+                  style: displayStyle(size: 28, color: c.textPrimary, letterSpacing: -0.6),
                 ),
-                const SizedBox(height: 9),
+                const SizedBox(height: 10),
                 Wrap(
                   spacing: 8,
                   runSpacing: 5,
@@ -386,12 +433,12 @@ class _Header extends StatelessWidget {
                 ),
                 const SizedBox(height: 18),
                 Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
+                  spacing: 9,
+                  runSpacing: 9,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    AppButton(label: '开始阅读', kind: AppButtonKind.primary, icon: Icons.play_arrow_rounded, onPressed: onRead),
-                    AppButton(label: inShelf ? '移出书架' : '加入书架', onPressed: onToggleShelf),
+                    AppButton(label: hasProgress ? '继续阅读' : '开始阅读', kind: AppButtonKind.primary, icon: Icons.play_arrow_rounded, onPressed: onRead),
+                    AppButton(label: inShelf ? '移出书架' : '加入书架', icon: inShelf ? Icons.bookmark : Icons.bookmark_border, onPressed: onToggleShelf),
                     _OfflineButton(item: off, busy: busy, onTap: onToggleOffline, onDelete: onDeleteOffline),
                     AppButton(label: '导出 TXT', icon: Icons.description_outlined, onPressed: () => onExport(epub: false)),
                     AppButton(label: '导出 EPUB', icon: Icons.menu_book_outlined, onPressed: () => onExport(epub: true)),
@@ -514,20 +561,19 @@ class _ChapterRowState extends State<_ChapterRow> {
       child: GestureDetector(
         onTap: widget.onTap,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 120),
-          padding: const EdgeInsets.symmetric(horizontal: 10),
+          duration: const Duration(milliseconds: 110),
+          padding: const EdgeInsets.symmetric(horizontal: 9),
           decoration: BoxDecoration(
             color: _hover ? c.bgCard : Colors.transparent,
             borderRadius: BorderRadius.circular(Radiuses.sm),
-            boxShadow: _hover ? c.shadowSm : null,
           ),
           child: Row(
             children: [
               SizedBox(
-                width: 26,
+                width: 28,
                 child: Text(
                   widget.index > 0 ? '${widget.index}' : '',
-                  style: monoStyle(size: 9.5, color: c.textTertiary),
+                  style: monoStyle(size: 9.5, color: _hover ? c.textTertiary : c.textTertiary.withValues(alpha: 0.8)),
                 ),
               ),
               Expanded(
@@ -541,7 +587,7 @@ class _ChapterRowState extends State<_ChapterRow> {
               if (widget.chapter.isVip)
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                  decoration: BoxDecoration(color: c.accentSoft, borderRadius: BorderRadius.circular(3)),
+                  decoration: BoxDecoration(color: c.accentSoft, borderRadius: BorderRadius.circular(Radiuses.xs)),
                   child: Text('VIP', style: uiStyle(size: 8.5, weight: FontWeight.w700, color: c.accent)),
                 ),
             ],
